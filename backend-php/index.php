@@ -29,6 +29,8 @@ register_shutdown_function(static function (): void {
 });
 
 require_once __DIR__ . '/src/common.php';
+require_once __DIR__ . '/src/permissions.php';
+require_once __DIR__ . '/src/audit.php';
 require_once __DIR__ . '/src/mailer.php';
 require_once __DIR__ . '/src/auth.php';
 require_once __DIR__ . '/src/oauth.php';
@@ -36,6 +38,14 @@ require_once __DIR__ . '/src/support.php';
 require_once __DIR__ . '/src/admin.php';
 require_once __DIR__ . '/src/admin-overview.php';
 require_once __DIR__ . '/src/broadcasts.php';
+require_once __DIR__ . '/src/staff.php';
+require_once __DIR__ . '/src/coupons.php';
+require_once __DIR__ . '/src/exports.php';
+require_once __DIR__ . '/src/metrics.php';
+require_once __DIR__ . '/src/orders.php';
+require_once __DIR__ . '/src/email-log.php';
+require_once __DIR__ . '/src/api-errors.php';
+require_once __DIR__ . '/src/pickup.php';
 
 try {
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
@@ -65,6 +75,15 @@ try {
     orange_broadcast_route($method, $path);
     orange_admin_customers($method, $path);
     orange_plans($method, $path);
+    orange_staff_route($method, $path);
+    orange_coupons_route($method, $path);
+    orange_exports_route($method, $path);
+    orange_metrics_route($method, $path);
+    orange_orders_route($method, $path);
+    orange_email_log_route($method, $path);
+    orange_api_errors_route($method, $path);
+    orange_pickup_route($method, $path);
+    orange_audit_route($method, $path);
     orange_fail(404, 'Rota não encontrada.');
 } catch (OrangeApiError $error) {
     orange_json($error->status, ['message' => $error->getMessage()]);
