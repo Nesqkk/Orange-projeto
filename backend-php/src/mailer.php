@@ -169,7 +169,30 @@ function orange_smtp_check(string $recipient): array
     ];
 }
 
+/**
+ * Envia um e-mail e registra o resultado no histórico (email_log, src/email-log.php).
+ * O tipo vem de orange_email_context(...) chamado logo antes; sem contexto, é deduzido pelo assunto.
+ * O registro nunca derruba o envio; a exceção do envio é relançada sem mudança.
+ */
 function orange_send_email(string $recipient, string $subject, string $text, string $html, array $headers = []): void
+{
+    $context = function_exists('orange_email_context_take') ? orange_email_context_take() : null;
+    $started = microtime(true);
+    try {
+        orange_smtp_deliver($recipient, $subject, $text, $html, $headers);
+    } catch (Throwable $error) {
+        if (function_exists('orange_email_log_record')) {
+            orange_email_log_record($recipient, $subject, $context, $started, $error);
+        }
+        throw $error;
+    }
+    if (function_exists('orange_email_log_record')) {
+        orange_email_log_record($recipient, $subject, $context, $started, null);
+    }
+}
+
+/** Conversa SMTP de um envio. Use orange_send_email (que registra no histórico), não esta. */
+function orange_smtp_deliver(string $recipient, string $subject, string $text, string $html, array $headers = []): void
 {
     foreach ($headers as $headerName => $headerValue) {
         if (preg_match('/^[A-Za-z-]+$/', (string) $headerName) !== 1 || preg_match('/[\r\n]/', (string) $headerValue) === 1) {
@@ -180,6 +203,7 @@ function orange_send_email(string $recipient, string $subject, string $text, str
     $socket = orange_smtp_open();
 
     try {
+        orange_smtp_stage('SEND');
         orange_smtp_command($socket, 'MAIL FROM:<' . $from . '>', [250], 'MAIL FROM');
         orange_smtp_command($socket, 'RCPT TO:<' . $recipient . '>', [250, 251], 'RCPT TO');
         orange_smtp_command($socket, 'DATA', [354], 'DATA');

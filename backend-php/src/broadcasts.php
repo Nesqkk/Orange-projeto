@@ -291,7 +291,7 @@ function orange_broadcast_get(string $id): array
 }
 
 /** Envia o próximo lote. Reserva as linhas com um token para dois painéis abertos não mandarem em dobro. */
-function orange_broadcast_send_batch(string $id): array
+function orange_broadcast_send_batch(string $id, ?array $admin = null): array
 {
     $db = orange_db();
     $broadcast = orange_broadcast_get($id);
@@ -349,6 +349,15 @@ function orange_broadcast_send_batch(string $id): array
         $finish = $db->prepare('UPDATE broadcasts SET status = \'SENT\', finishedAt = ? WHERE id = ? AND status = \'SENDING\'');
         $finish->execute([orange_now(), $id]);
         $current = orange_broadcast_get($id);
+        // Auditoria: registra só o término do envio, não cada lote.
+        if ($admin !== null && $finish->rowCount() === 1) {
+            orange_audit($admin, 'broadcast.send_batch', 'broadcast', $id, [
+                'resultado' => 'concluído',
+                'assunto' => $current['subject'] ?? null,
+                'enviados' => (int) ($current['sent'] ?? 0),
+                'falhas' => (int) ($current['failed'] ?? 0),
+            ]);
+        }
     }
     $payload = orange_broadcast_payload($current);
     $payload['paused'] = $stopped;
@@ -401,7 +410,7 @@ function orange_broadcast_route(string $method, string $path): bool
     if (!str_starts_with($path, '/api/admin/broadcasts')) {
         return false;
     }
-    $admin = orange_auth_user(true);
+    $admin = orange_require_permission('broadcasts.send');
     $db = orange_db();
 
     if ($path === '/api/admin/broadcasts' && $method === 'GET') {
@@ -431,6 +440,7 @@ function orange_broadcast_route(string $method, string $path): bool
         $input = orange_broadcast_input(orange_body());
         $input['subject'] = '[Teste] ' . $input['subject'];
         orange_broadcast_send_one($input, $admin['email'], (string) ($admin['name'] ?? ''));
+        orange_audit($admin, 'broadcast.test', 'broadcast', null, ['assunto' => $input['subject'], 'para' => $admin['email']]);
         orange_json(200, ['ok' => true, 'email' => $admin['email']]);
     }
     if ($path === '/api/admin/broadcasts' && $method === 'POST') {
@@ -469,6 +479,11 @@ function orange_broadcast_route(string $method, string $path): bool
             }
             throw $error;
         }
+        orange_audit($admin, 'broadcast.create', 'broadcast', $id, [
+            'assunto' => $input['subject'],
+            'categoria' => $input['category'],
+            'destinatarios' => $total,
+        ]);
         orange_json(201, orange_broadcast_payload(orange_broadcast_get($id)));
     }
     if (preg_match('#^/api/admin/broadcasts/([^/]+)/(send|cancel)$#', $path, $match) === 1 && $method === 'POST') {
@@ -478,12 +493,20 @@ function orange_broadcast_route(string $method, string $path): bool
         if ($match[2] === 'cancel') {
             $cancel = $db->prepare('UPDATE broadcasts SET status = \'CANCELLED\', finishedAt = ? WHERE id = ? AND status = \'SENDING\'');
             $cancel->execute([orange_now(), $match[1]]);
-            orange_json(200, orange_broadcast_payload(orange_broadcast_get($match[1])));
+            $cancelled = orange_broadcast_get($match[1]);
+            if ($cancel->rowCount() === 1) {
+                orange_audit($admin, 'broadcast.cancel', 'broadcast', $match[1], [
+                    'assunto' => $cancelled['subject'] ?? null,
+                    'enviados' => (int) ($cancelled['sent'] ?? 0),
+                    'pendentes' => (int) ($cancelled['pending'] ?? 0),
+                ]);
+            }
+            orange_json(200, orange_broadcast_payload($cancelled));
         }
         if (function_exists('set_time_limit')) {
             @set_time_limit(120);
         }
-        orange_json(200, orange_broadcast_send_batch($match[1]));
+        orange_json(200, orange_broadcast_send_batch($match[1], $admin));
     }
     orange_fail(404, 'Rota não encontrada.');
 }
