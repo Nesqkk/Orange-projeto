@@ -201,13 +201,19 @@ function orange_hash_password(string $password): string
 
 function orange_identity(array $user): array
 {
-    return [
+    $identity = [
         'id' => $user['id'],
         'email' => $user['email'],
         'role' => $user['role'],
         'name' => $user['name'],
         'mfaEnabled' => (bool) $user['mfaEnabled'],
     ];
+    if ($user['role'] === 'ADMIN' && function_exists('orange_staff_permissions')) {
+        // O painel usa isso para esconder o que a conta não pode acessar (a API checa de novo em cada rota).
+        $identity['adminLevel'] = ($user['adminLevel'] ?? null) ?: 'OWNER';
+        $identity['permissions'] = orange_staff_permissions($user);
+    }
+    return $identity;
 }
 
 function orange_session_cookie_options(int $expires): array
@@ -289,7 +295,8 @@ function orange_auth_user(bool $adminOnly = false): array
         orange_fail(401, 'Sessão inválida ou expirada.');
     }
     $statement = orange_db()->prepare(
-        'SELECT u.id, u.email, u.name, u.role, u.mfaEnabled, s.id AS sessionId, s.expiresAt
+        'SELECT u.id, u.email, u.name, u.role, u.adminLevel, u.permissions, u.disabledAt, u.mfaEnabled,
+                s.id AS sessionId, s.expiresAt
          FROM auth_sessions s JOIN users u ON u.id = s.userId
          WHERE s.tokenHash = ? LIMIT 1',
     );
@@ -302,10 +309,15 @@ function orange_auth_user(bool $adminOnly = false): array
         }
         orange_fail(401, 'Sessão inválida ou expirada.');
     }
+    if (!empty($user['disabledAt'])) {
+        $delete = orange_db()->prepare('DELETE FROM auth_sessions WHERE id = ?');
+        $delete->execute([$user['sessionId']]);
+        orange_fail(403, 'Esta conta está bloqueada. Fale com a equipe Orange.');
+    }
     if ($adminOnly && $user['role'] !== 'ADMIN') {
         orange_fail(401, 'Acesso restrito à equipe Orange.');
     }
-    unset($user['sessionId'], $user['expiresAt']);
+    unset($user['sessionId'], $user['expiresAt'], $user['disabledAt']);
     $user['mfaEnabled'] = (bool) $user['mfaEnabled'];
     return $user;
 }

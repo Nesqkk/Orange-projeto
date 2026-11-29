@@ -3,7 +3,7 @@ import type { WebGLRenderer, Scene, PerspectiveCamera, Vector3 } from 'three';
 
 export type IdGarrafa = 'pet' | 'vidro';
 export type Modo = 'pet' | 'vidro' | 'ambas';
-/** URL do .glb, os bytes, ou uma função que devolve os bytes só quando precisar (carregamento preguiçoso). */
+/** URL do .glb (ou do .glb.gz, que é descomprimido no navegador), os bytes, ou uma função que devolve os bytes só quando precisar (carregamento preguiçoso). */
 export type FonteGlb = string | ArrayBuffer | (() => Promise<ArrayBuffer>);
 
 export interface OpcoesComuns {

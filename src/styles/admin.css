@@ -402,6 +402,15 @@
 .modal-copy strong { color: var(--admin-text); font-weight: 500; }
 .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 
+/* ---------- Produto da loja ---------- */
+.product-image-editor { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: start; gap: 22px; margin-top: 18px; }
+.product-image-preview { width: 180px; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--admin-line); border-radius: var(--radius-md); background: var(--admin-panel-strong); }
+.product-image-empty { display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--admin-muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .product-image-editor { grid-template-columns: 1fr; }
+  .product-image-preview { width: 100%; max-width: 260px; }
+}
+
 /* ---------- Responsivo ---------- */
 @media (max-width: 1180px) {
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -507,3 +516,8 @@
   .admin-sidebar, .metric-card, .admin-plan-card, .app-shell .primary-button, .breakdown-track > span, .bar { transition: none; }
   .customer-refresh-spinning { animation: none; }
 }
+
+/* Retorno do envio de comunicados ao lado dos botões */
+.broadcast-feedback-ok { color: var(--admin-orange); font-weight: 600; }
+.broadcast-feedback-error { color: var(--admin-danger); font-weight: 600; }
+.broadcast-feedback-hint { color: var(--admin-orange); }

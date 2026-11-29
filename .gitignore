@@ -14,3 +14,7 @@ frontend/node_modules/
 frontend/.next/
 frontend/out/
 *.tsbuildinfo
+!/.env.example
+
+# Gerado no prebuild (scripts/comprimir-glb.mjs)
+/public/*.glb.gz

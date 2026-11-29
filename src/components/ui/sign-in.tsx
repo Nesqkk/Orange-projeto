@@ -6,11 +6,13 @@ import styles from "@/app/login/login.module.css";
 import { AuthFrame } from "@/components/auth-frame";
 import { SocialLoginButtons } from "@/components/social-login-buttons";
 import { apiFetch } from "@/lib/api";
+import { pegarDepoisDoLogin } from "@/lib/depois-do-login";
 
 type Identity = { role: "ADMIN" | "CUSTOMER" };
 
 function destination(user: Identity) {
-  return user.role === "ADMIN" ? "/admin" : "/central-de-operacoes";
+  // Cliente que veio de outra página (ex.: checkout do Kit Founders) volta para ela.
+  return user.role === "ADMIN" ? "/admin" : pegarDepoisDoLogin() ?? "/central-de-operacoes";
 }
 
 export function SignInPage({ initialMfaRequired = false, oauthError = "" }: { initialMfaRequired?: boolean; oauthError?: string }) {
