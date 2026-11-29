@@ -65,6 +65,8 @@ function orange_register(array $body): never
     if (!orange_validate_password($password)) {
         orange_fail(400, 'A senha precisa ter entre 12 e 128 caracteres.');
     }
+    // Origem do lead (UTM e site que indicou), opcional; validada em src/metrics.php.
+    $leadSource = orange_lead_source_from_body($body);
     if (!orange_smtp_configured()) {
         orange_fail(503, 'O envio de e-mail ainda não está configurado. Tente novamente mais tarde.');
     }
@@ -87,6 +89,7 @@ function orange_register(array $body): never
             $now,
             $now,
         ]);
+        orange_lead_source_save($db, $userId, $leadSource, 'EMAIL');
         $insertToken = $db->prepare(
             'INSERT INTO email_verification_tokens (id, tokenHash, userId, expiresAt)
              VALUES (?, ?, ?, ?)',
@@ -282,6 +285,10 @@ function orange_login(array $body): never
     if (!password_verify($password, (string) $user['passwordHash'])) {
         orange_fail(401, 'E-mail ou senha inválidos.');
     }
+    if (!empty($user['disabledAt'])) {
+        // Conta bloqueada pelo painel (clientes ou equipe).
+        orange_fail(403, 'Esta conta está bloqueada. Fale com o atendimento.');
+    }
     if ((int) $user['emailVerified'] !== 1) {
         orange_fail(403, 'Confirme seu e-mail pelo link enviado antes de entrar.');
     }
@@ -310,7 +317,8 @@ function orange_verify_mfa_login(array $body): never
     );
     $statement->execute([orange_token_hash($token)]);
     $user = $statement->fetch();
-    if (!$user || orange_timestamp((string) $user['expiresAt']) <= time() || !(bool) $user['mfaEnabled']) {
+    if (!$user || orange_timestamp((string) $user['expiresAt']) <= time() || !(bool) $user['mfaEnabled']
+        || !empty($user['disabledAt'])) {
         if ($user) {
             $delete = $db->prepare('DELETE FROM auth_challenges WHERE id = ?');
             $delete->execute([$user['challengeId']]);

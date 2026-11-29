@@ -4,6 +4,7 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { CADASTRO_EVENT, GA_ID, META_PIXEL_ID, analyticsEnabled, initAnalytics, trackCadastro, trackPageView } from "@/lib/analytics";
+import { captureLeadSource } from "@/lib/lead-source";
 
 // Carrega Meta Pixel e GA4 só se houver ID, com lazyOnload (depois do load da página,
 // em tempo ocioso) para não competir com o conteúdo no celular. Os eventos disparados
@@ -12,6 +13,8 @@ export function Analytics() {
   const pathname = usePathname();
 
   useEffect(() => {
+    // Guarda UTM e site de origem logo na chegada (qualquer página), para ir junto no cadastro.
+    captureLeadSource();
     initAnalytics();
     // Telas que não importam a lib avisam o cadastro com uma linha:
     // window.dispatchEvent(new CustomEvent("orange:cadastro", { detail: { method: "email" } }))

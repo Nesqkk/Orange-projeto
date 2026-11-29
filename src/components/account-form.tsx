@@ -6,6 +6,7 @@ import styles from "@/app/login/login.module.css";
 import { AuthFrame } from "@/components/auth-frame";
 import { SocialLoginButtons } from "@/components/social-login-buttons";
 import { apiFetch } from "@/lib/api";
+import { captureLeadSource, getLeadSource } from "@/lib/lead-source";
 
 type Mode = "register" | "forgot" | "reset";
 
@@ -51,6 +52,11 @@ export function AccountForm({ mode, token = "" }: { mode: Mode; token?: string }
   const passwordLength = Array.from(password).length;
   const passwordLengthValid = passwordLength >= 12 && passwordLength <= 128;
 
+  // Quem chega direto no cadastro por um link de campanha já tem a origem guardada aqui.
+  useEffect(() => {
+    if (mode === "register") captureLeadSource();
+  }, [mode]);
+
   useEffect(() => {
     if (mode !== "forgot") return;
     let active = true;
@@ -79,6 +85,8 @@ export function AccountForm({ mode, token = "" }: { mode: Mode; token?: string }
             name: String(form.get("name") ?? "").trim(),
             email: email.trim(),
             password,
+            // UTM e site de origem guardados na chegada (fica de fora quando não há).
+            leadSource: getLeadSource(),
           },
         }
       : mode === "forgot"

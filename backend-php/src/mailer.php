@@ -177,6 +177,10 @@ function orange_smtp_check(string $recipient): array
 function orange_send_email(string $recipient, string $subject, string $text, string $html, array $headers = []): void
 {
     $context = function_exists('orange_email_context_take') ? orange_email_context_take() : null;
+    // Comunicados chegam sem contexto (broadcasts.php); o cabeçalho de descadastro identifica.
+    if ($context === null && isset($headers['List-Unsubscribe-Post'])) {
+        $context = ['kind' => str_starts_with($subject, '[Teste]') ? 'broadcast_test' : 'broadcast', 'userId' => null, 'relatedId' => null];
+    }
     $started = microtime(true);
     try {
         orange_smtp_deliver($recipient, $subject, $text, $html, $headers);
@@ -188,6 +192,14 @@ function orange_send_email(string $recipient, string $subject, string $text, str
     }
     if (function_exists('orange_email_log_record')) {
         orange_email_log_record($recipient, $subject, $context, $started, null);
+    }
+}
+
+/** Define o tipo do próximo envio, a não ser que quem chamou já tenha definido (ex.: reenvio pelo painel). */
+function orange_email_default_kind(string $kind): void
+{
+    if (function_exists('orange_email_context') && !isset($GLOBALS['orange_email_next_context'])) {
+        orange_email_context($kind);
     }
 }
 
@@ -558,6 +570,7 @@ HTML;
 
 function orange_send_welcome_email(string $email, string $unsubscribeUrl): void
 {
+    orange_email_default_kind('welcome');
     $origin = orange_origin();
     orange_send_email(
         $email,
@@ -573,6 +586,7 @@ function orange_send_welcome_email(string $email, string $unsubscribeUrl): void
 
 function orange_send_verification(string $email, string $name, string $link): void
 {
+    orange_email_default_kind('verification');
     $origin = orange_origin();
     orange_send_email(
         $email,
@@ -584,6 +598,7 @@ function orange_send_verification(string $email, string $name, string $link): vo
 
 function orange_send_password_reset(string $email, string $name, string $link): void
 {
+    orange_email_default_kind('password_reset');
     $origin = orange_origin();
     orange_send_email(
         $email,

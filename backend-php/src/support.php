@@ -170,7 +170,9 @@ function orange_support_route(string $method, string $path): bool
             orange_fail(400, 'Identificador de solicitação inválido.');
         }
         $ticket = orange_ticket_payload($ticketId, true);
-        if ($user['role'] !== 'ADMIN' && $ticket['userId'] !== $user['id']) {
+        // Conta da equipe sem "Atender chamados" só vê as próprias solicitações, como um cliente.
+        $canSeeAll = $user['role'] === 'ADMIN' && orange_has_permission($user, 'support.manage');
+        if (!$canSeeAll && $ticket['userId'] !== $user['id']) {
             orange_fail(404, 'Solicitação não encontrada.');
         }
         orange_json(200, $ticket);

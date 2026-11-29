@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `pickup_points` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `pickup_points_slug_key` (`slug`),
   KEY `pickup_points_public_idx` (`active`, `publicVisible`, `sortOrder`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `machines` (
   `id` VARCHAR(191) NOT NULL,
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS `machines` (
   PRIMARY KEY (`id`),
   KEY `machines_pickupPointId_idx` (`pickupPointId`),
   CONSTRAINT `machines_pickupPointId_fkey` FOREIGN KEY (`pickupPointId`) REFERENCES `pickup_points` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `machine_restocks` (
   `id` VARCHAR(191) NOT NULL,
@@ -58,4 +58,4 @@ CREATE TABLE IF NOT EXISTS `machine_restocks` (
   PRIMARY KEY (`id`),
   KEY `machine_restocks_machine_idx` (`machineId`, `createdAt`),
   CONSTRAINT `machine_restocks_machineId_fkey` FOREIGN KEY (`machineId`) REFERENCES `machines` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

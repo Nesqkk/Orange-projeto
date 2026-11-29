@@ -19,4 +19,4 @@ CREATE TABLE IF NOT EXISTS `email_log` (
   KEY `email_log_toEmail_idx` (`toEmail`),
   KEY `email_log_status_idx` (`status`, `createdAt`),
   KEY `email_log_kind_idx` (`kind`, `createdAt`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -175,7 +175,7 @@ function orange_pickup_open_state(array $hours, ?DateTimeImmutable $now = null):
         if ($end >= 7 * 1440 + $minute) {
             return $base + ['openNow' => true, 'nextChange' => 'Aberto 24 horas', 'always' => true];
         }
-        return $base + ['openNow' => true, 'nextChange' => 'Fecha ' . orange_pickup_when($end) . ' às ' . orange_pickup_clock($end), 'always' => false];
+        return $base + ['openNow' => true, 'nextChange' => 'Fecha ' . orange_pickup_when($end, $dayIndex, true) . 'às ' . orange_pickup_clock($end), 'always' => false];
     }
     $nextOpen = null;
     foreach ($intervals as $interval) {
@@ -190,13 +190,13 @@ function orange_pickup_open_state(array $hours, ?DateTimeImmutable $now = null):
     ];
 }
 
-/** "hoje"/"amanhã"/"seg" para um minuto absoluto contado da meia-noite de hoje. */
-function orange_pickup_when(int $absolute, ?int $dayIndex = null): string
+/** "hoje "/"amanhã "/"seg " (já com o espaço final) para um minuto absoluto contado da meia-noite de hoje. */
+function orange_pickup_when(int $absolute, int $dayIndex, bool $closing = false): string
 {
     $offset = intdiv($absolute, 1440);
-    if ($dayIndex === null) {
+    if ($closing) {
         // "Fecha às 02:00" já deixa claro; só cita o dia quando passa de amanhã de madrugada.
-        return $offset <= 1 ? '' : 'em ' . ORANGE_PICKUP_DAY_SHORT[ORANGE_PICKUP_DAYS[0]];
+        return $offset <= 1 ? '' : ORANGE_PICKUP_DAY_SHORT[ORANGE_PICKUP_DAYS[($dayIndex + $offset) % 7]] . ' ';
     }
     if ($offset === 0) {
         return 'hoje ';
@@ -511,6 +511,19 @@ function orange_pickup_unique_slug(PDO $db, string $wanted, string $name, ?strin
     return $slug;
 }
 
+/** Dois painéis salvando o mesmo slug ao mesmo tempo: a chave única do banco vira 409 em vez de erro 500. */
+function orange_pickup_guard_duplicate(callable $write, string $slug): void
+{
+    try {
+        $write();
+    } catch (PDOException $error) {
+        if ((string) ($error->errorInfo[0] ?? $error->getCode()) === '23000' && stripos($error->getMessage(), 'slug') !== false) {
+            orange_fail(409, "Já existe um ponto com o identificador \"{$slug}\". Escolha outro.");
+        }
+        throw $error;
+    }
+}
+
 function orange_machine_payload(array $row): array
 {
     $capacity = (int) $row['capacity'];
@@ -669,6 +682,31 @@ function orange_pickup_row_as_input(array $row): array
     ];
 }
 
+/** Campos que de fato mudaram (comparação frouxa: o banco devolve número como texto). Só nomes, sem valores. */
+function orange_pickup_changed_keys(array $before, array $after): array
+{
+    $changed = [];
+    foreach ($after as $key => $value) {
+        if (!array_key_exists($key, $before)) {
+            continue;
+        }
+        $old = $before[$key];
+        if (is_array($value) || is_array($old)) {
+            $same = json_encode($value) === json_encode($old);
+        } elseif (is_bool($value) || is_bool($old)) {
+            $same = (bool) $value === (bool) $old;
+        } elseif (is_numeric($value) && is_numeric($old)) {
+            $same = (float) $value === (float) $old;
+        } else {
+            $same = (string) ($value ?? '') === (string) ($old ?? '');
+        }
+        if (!$same) {
+            $changed[] = $key;
+        }
+    }
+    return $changed;
+}
+
 function orange_pickup_public_json(array $payload): never
 {
     http_response_code(200);
@@ -719,7 +757,7 @@ function orange_pickup_route(string $method, string $path): bool
             $id = orange_uuid();
             $slug = orange_pickup_unique_slug($db, $input['slug'], $input['name'], null);
             $now = orange_now();
-            $db->prepare(
+            orange_pickup_guard_duplicate(static fn() => $db->prepare(
                 'INSERT INTO pickup_points (id, slug, name, kind, address, neighborhood, city, uf, cep, lat, lng, hours, notes, photoUrl, active, publicVisible, sortOrder, createdAt, updatedAt)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             )->execute([
@@ -727,7 +765,7 @@ function orange_pickup_route(string $method, string $path): bool
                 $input['cep'] ?: null, $input['lat'], $input['lng'], json_encode($input['hours'], JSON_UNESCAPED_UNICODE),
                 $input['notes'] ?: null, $input['photoUrl'] ?: null, $input['active'] ? 1 : 0, $input['publicVisible'] ? 1 : 0,
                 $input['sortOrder'], $now, $now,
-            ]);
+            ]), $slug);
             orange_audit($admin, 'pickup.create', 'pickup_point', $id, ['nome' => $input['name'], 'slug' => $slug, 'tipo' => $input['kind']]);
             orange_json(201, ['point' => orange_pickup_point_with_machines($db, $id), 'warnings' => $warnings]);
         }
@@ -771,7 +809,7 @@ function orange_pickup_route(string $method, string $path): bool
             }
             [$input, $warnings] = orange_pickup_point_input(array_merge($current, $body));
             $slug = $input['slug'] === $row['slug'] ? $row['slug'] : orange_pickup_unique_slug($db, $input['slug'], $input['name'], $pointId);
-            $db->prepare(
+            orange_pickup_guard_duplicate(static fn() => $db->prepare(
                 'UPDATE pickup_points SET slug = ?, name = ?, kind = ?, address = ?, neighborhood = ?, city = ?, uf = ?, cep = ?, lat = ?, lng = ?,
                  hours = ?, notes = ?, photoUrl = ?, active = ?, publicVisible = ?, sortOrder = ?, updatedAt = ? WHERE id = ?',
             )->execute([
@@ -779,8 +817,8 @@ function orange_pickup_route(string $method, string $path): bool
                 $input['cep'] ?: null, $input['lat'], $input['lng'], json_encode($input['hours'], JSON_UNESCAPED_UNICODE),
                 $input['notes'] ?: null, $input['photoUrl'] ?: null, $input['active'] ? 1 : 0, $input['publicVisible'] ? 1 : 0,
                 $input['sortOrder'], orange_now(), $pointId,
-            ]);
-            $changed = array_values(array_intersect(array_keys($body), array_keys($current)));
+            ]), $slug);
+            $changed = orange_pickup_changed_keys($current, array_merge($input, ['slug' => $slug]));
             orange_audit($admin, 'pickup.update', 'pickup_point', $pointId, ['nome' => $input['name'], 'campos' => $changed]);
             orange_json(200, ['point' => orange_pickup_point_with_machines($db, $pointId), 'warnings' => $warnings]);
         }
@@ -860,8 +898,9 @@ function orange_pickup_route(string $method, string $path): bool
                 $pointId = orange_pickup_find($db, $body['pickupPointId'])['id'];
             }
             $now = orange_now();
-            // Status ou temperatura informados contam como "visto agora".
-            $seen = array_key_exists('temperatureC', $body) || array_key_exists('status', $body) ? $now : $machine['lastSeenAt'];
+            // Status trocado ou temperatura informada contam como "visto agora".
+            $seen = $input['status'] !== $machine['status'] || (array_key_exists('temperatureC', $body) && $input['temperatureC'] !== null)
+                ? $now : $machine['lastSeenAt'];
             $db->prepare(
                 'UPDATE machines SET pickupPointId = ?, label = ?, serial = ?, capacity = ?, stock = ?, temperatureC = ?, status = ?,
                  lastSeenAt = ?, notes = ?, updatedAt = ? WHERE id = ?',
@@ -869,7 +908,10 @@ function orange_pickup_route(string $method, string $path): bool
                 $pointId, $input['label'], $input['serial'] ?: null, $input['capacity'], $input['stock'], $input['temperatureC'],
                 $input['status'], $seen, $input['notes'] ?: null, $now, $machineId,
             ]);
-            $changed = array_values(array_intersect(array_keys($body), array_merge(array_keys($current), ['pickupPointId'])));
+            $changed = orange_pickup_changed_keys($current, $input);
+            if ($pointId !== $machine['pickupPointId']) {
+                $changed[] = 'pickupPointId';
+            }
             $details = ['nome' => $input['label'], 'campos' => $changed];
             if ($input['status'] !== $machine['status']) {
                 $details['status'] = [$machine['status'], $input['status']];

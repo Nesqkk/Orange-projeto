@@ -64,6 +64,8 @@ function orange_google_start(): never
     $verifier = orange_random_token();
     $challenge = orange_base64url(hash('sha256', $verifier, true));
     orange_set_cookie(ORANGE_GOOGLE_STATE_COOKIE, "{$state}.{$nonce}.{$verifier}", time() + 10 * 60);
+    // UTM/ref vindos do botão do site: usados só se o retorno criar uma conta nova (src/metrics.php).
+    orange_lead_source_remember();
 
     $query = http_build_query([
         'client_id' => orange_config('GOOGLE_CLIENT_ID'),
@@ -217,6 +219,7 @@ function orange_google_user(array $identity): array
                 $user['id'], $user['email'], $user['name'],
                 orange_hash_password(orange_random_token()), $now, $now,
             ]);
+            orange_lead_source_save($db, $user['id'], orange_lead_source_from_cookie(), 'GOOGLE');
         } elseif ((int) $user['emailVerified'] !== 1) {
             // Cadastro nunca confirmado com este e-mail: o Google comprova o dono do endereço, então a
             // senha definida por quem fez esse cadastro é descartada e as sessões antigas caem.
@@ -255,6 +258,9 @@ function orange_google_callback(): never
 {
     $stored = orange_cookie(ORANGE_GOOGLE_STATE_COOKIE);
     orange_clear_cookie(ORANGE_GOOGLE_STATE_COOKIE);
+    if (orange_cookie(ORANGE_LEAD_COOKIE) !== null) {
+        orange_clear_cookie(ORANGE_LEAD_COOKIE); // O valor continua em $_COOKIE até o fim desta requisição.
+    }
 
     $error = isset($_GET['error']) && is_string($_GET['error']) ? $_GET['error'] : '';
     if ($error !== '') {

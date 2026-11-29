@@ -188,7 +188,7 @@ function orange_email_log_payload(array $row): array
 }
 
 /** Data do filtro (AAAA-MM-DD). $endOfDay inclui o dia todo. */
-function orange_email_log_date(string $value, bool $endOfDay): ?string
+function orange_email_log_date(string $value, bool $endOfDay, int $offsetMinutes = 0): ?string
 {
     if ($value === '') {
         return null;
@@ -197,7 +197,11 @@ function orange_email_log_date(string $value, bool $endOfDay): ?string
     if (!$date || $date->format('Y-m-d') !== $value) {
         orange_fail(400, 'Use datas no formato AAAA-MM-DD.');
     }
-    return $endOfDay ? $date->modify('+1 day')->format('Y-m-d H:i:s') : $date->format('Y-m-d H:i:s');
+    if ($endOfDay) {
+        $date = $date->modify('+1 day');
+    }
+    // Meia-noite no fuso do navegador vira UTC (o banco grava em UTC).
+    return $date->modify(($offsetMinutes >= 0 ? '+' : '-') . abs($offsetMinutes) . ' minutes')->format('Y-m-d H:i:s');
 }
 
 function orange_email_log_summary(PDO $db): array
@@ -322,7 +326,8 @@ function orange_email_log_route(string $method, string $path): bool
     if ($path === '/api/admin/emails' && $method === 'GET') {
         $where = [];
         $params = [];
-        $q = strtolower(trim((string) ($_GET['q'] ?? '')));
+        $query = static fn(string $key): string => is_string($_GET[$key] ?? null) ? trim($_GET[$key]) : '';
+        $q = mb_strtolower($query('q'), 'UTF-8');
         if ($q !== '') {
             if (orange_text_length($q) > 254) {
                 orange_fail(400, 'Busca longa demais.');
@@ -330,7 +335,7 @@ function orange_email_log_route(string $method, string $path): bool
             $where[] = 'toEmail LIKE ?';
             $params[] = '%' . addcslashes($q, '%_\\') . '%';
         }
-        $status = strtoupper((string) ($_GET['status'] ?? ''));
+        $status = strtoupper($query('status'));
         if ($status !== '') {
             if (!in_array($status, ['SENT', 'FAILED'], true)) {
                 orange_fail(400, 'Status inválido.');
@@ -338,7 +343,7 @@ function orange_email_log_route(string $method, string $path): bool
             $where[] = 'status = ?';
             $params[] = $status;
         }
-        $kind = (string) ($_GET['kind'] ?? '');
+        $kind = $query('kind');
         if ($kind !== '') {
             if (preg_match('/^[a-z0-9_.-]{1,40}$/', $kind) !== 1) {
                 orange_fail(400, 'Tipo inválido.');
@@ -346,8 +351,17 @@ function orange_email_log_route(string $method, string $path): bool
             $where[] = 'kind = ?';
             $params[] = $kind;
         }
-        $from = orange_email_log_date((string) ($_GET['from'] ?? ''), false);
-        $to = orange_email_log_date((string) ($_GET['to'] ?? ''), true);
+        // tz = Date.getTimezoneOffset() do navegador (180 em Brasília), para o filtro de datas seguir o dia local.
+        $tz = $query('tz');
+        if ($tz !== '' && preg_match('/^-?\d{1,3}$/', $tz) !== 1) {
+            orange_fail(400, 'Fuso horário inválido.');
+        }
+        $offset = max(-840, min(840, (int) $tz));
+        $from = orange_email_log_date($query('from'), false, $offset);
+        $to = orange_email_log_date($query('to'), true, $offset);
+        if ($from !== null && $to !== null && $from >= $to) {
+            orange_fail(400, 'A data inicial precisa ser antes da final.');
+        }
         if ($from !== null) {
             $where[] = 'createdAt >= ?';
             $params[] = $from;
@@ -356,8 +370,9 @@ function orange_email_log_route(string $method, string $path): bool
             $where[] = 'createdAt < ?';
             $params[] = $to;
         }
-        $page = max(1, (int) ($_GET['page'] ?? 1));
-        $perPage = min(100, max(10, (int) ($_GET['perPage'] ?? 25)));
+        // Página limitada: um ?page=999999999 viraria um OFFSET enorme para o MySQL percorrer.
+        $page = min(10000, max(1, (int) $query('page')));
+        $perPage = min(100, max(10, (int) ($query('perPage') ?: 25)));
         $sqlWhere = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
 
         $total = $db->prepare('SELECT COUNT(*) FROM email_log' . $sqlWhere);

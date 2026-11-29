@@ -6,8 +6,8 @@ declare(strict_types=1);
 //   GET  /api/admin/errors        (logs.view)          lê o fim do php-error.log, agrupa e explica.
 //   POST /api/admin/errors/clear  (logs.view + OWNER)  arquiva o log atual (nunca apaga sem arquivar).
 // Tudo que vai para o navegador passa por orange_api_errors_redact(): e-mails mascarados, tokens,
-// senhas e caminhos do servidor ficam de fora. As funções de parse/redação não usam banco
-// (testes em tests/api-errors-test.php).
+// senhas e caminhos do servidor ficam de fora. As funções de parse/redação não usam banco,
+// então dá para testá-las direto no php -r.
 
 const ORANGE_API_ERRORS_TAIL_BYTES = 524288;
 const ORANGE_API_ERRORS_MAX_ARCHIVES = 5;
@@ -17,7 +17,7 @@ const ORANGE_API_ERRORS_CATEGORIES = ['database', 'oauth', 'email', 'broadcast',
 function orange_api_errors_route(string $method, string $path): bool
 {
     if ($path === '/api/admin/errors' && $method === 'GET') {
-        orange_require_permission('logs.view');
+        $admin = orange_require_permission('logs.view');
         $level = (string) ($_GET['level'] ?? '');
         $category = (string) ($_GET['category'] ?? '');
         $period = (string) ($_GET['period'] ?? '7d');
@@ -27,7 +27,7 @@ function orange_api_errors_route(string $method, string $path): bool
             'category' => in_array($category, ORANGE_API_ERRORS_CATEGORIES, true) ? $category : '',
             'period' => in_array($period, ['24h', '7d', 'all'], true) ? $period : '7d',
             'q' => $query,
-        ]));
+        ]) + ['canClear' => orange_is_owner($admin)]);
     }
 
     if ($path === '/api/admin/errors/clear' && $method === 'POST') {
@@ -44,14 +44,25 @@ function orange_api_errors_route(string $method, string $path): bool
     return false;
 }
 
-/** Caminho do log definido no index.php (ini error_log), com o padrão logs/php-error.log. */
+/**
+ * Caminho do log definido no index.php (ini error_log), com o padrão logs/php-error.log.
+ * Só aceita arquivos .log dentro de backend-php/logs: se a hospedagem apontar o error_log para um
+ * arquivo do servidor (ex.: /var/log/php.log), o painel não lê nem renomeia esse arquivo.
+ */
 function orange_api_errors_log_path(): string
 {
+    $logsDir = dirname(__DIR__) . '/logs';
+    $default = $logsDir . '/php-error.log';
     $configured = (string) ini_get('error_log');
-    if ($configured !== '' && $configured !== 'syslog' && str_ends_with($configured, '.log')) {
-        return $configured;
+    if ($configured === '' || $configured === 'syslog' || !str_ends_with($configured, '.log')) {
+        return $default;
     }
-    return dirname(__DIR__) . '/logs/php-error.log';
+    $realLogs = realpath($logsDir);
+    $realDir = realpath(dirname($configured));
+    if ($realLogs === false || $realDir === false || $realDir !== $realLogs) {
+        return $default;
+    }
+    return $realDir . DIRECTORY_SEPARATOR . basename($configured);
 }
 
 /** Lê no máximo $maxBytes do final do arquivo, começando numa linha de cabeçalho completa. */
