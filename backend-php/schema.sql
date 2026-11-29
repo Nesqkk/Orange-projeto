@@ -1,17 +1,30 @@
+-- users: adminLevel, permissions, disabledAt e createdBy vêm da migration 2026-11-28-01 (equipe e bloqueio);
+-- utmSource, utmMedium, utmCampaign, signupReferrer e signupMethod, da 2026-11-28-04 (origem do cadastro).
 CREATE TABLE `users` (
   `id` VARCHAR(191) NOT NULL,
   `email` VARCHAR(254) NOT NULL,
   `name` VARCHAR(120) NULL,
   `passwordHash` VARCHAR(191) NOT NULL,
   `role` ENUM('ADMIN', 'CUSTOMER') NOT NULL DEFAULT 'CUSTOMER',
+  `adminLevel` ENUM('OWNER', 'MANAGER', 'STAFF') NULL,
+  `permissions` TEXT NULL,
   `mfaEnabled` BOOLEAN NOT NULL DEFAULT false,
   `mfaSecret` TEXT NULL,
   `mfaPendingSecret` TEXT NULL,
   `mfaBackupCodes` TEXT NULL,
   `emailVerified` BOOLEAN NOT NULL DEFAULT false,
+  `utmSource` VARCHAR(100) NULL,
+  `utmMedium` VARCHAR(100) NULL,
+  `utmCampaign` VARCHAR(150) NULL,
+  `signupReferrer` VARCHAR(255) NULL,
+  `signupMethod` VARCHAR(10) NULL,
+  `disabledAt` DATETIME(3) NULL,
+  `createdBy` VARCHAR(191) NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` DATETIME(3) NOT NULL,
   UNIQUE KEY `users_email_key` (`email`),
+  KEY `users_role_createdAt_idx` (`role`, `createdAt`),
+  KEY `users_utmSource_idx` (`utmSource`),
   PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -167,3 +180,189 @@ CREATE TABLE IF NOT EXISTS `email_unsubscribes` (
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`email`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ---------- Painel adm (migrations 2026-11-28-01 a 09): auditoria, cupons, pedidos, e-mails e retirada.
+CREATE TABLE IF NOT EXISTS `audit_log` (
+  `id` VARCHAR(191) NOT NULL,
+  `actorId` VARCHAR(191) NULL,
+  `actorEmail` VARCHAR(254) NULL,
+  `action` VARCHAR(80) NOT NULL,
+  `targetType` VARCHAR(40) NULL,
+  `targetId` VARCHAR(191) NULL,
+  `details` TEXT NULL,
+  `ip` VARCHAR(64) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `audit_log_createdAt_idx` (`createdAt`),
+  KEY `audit_log_actor_idx` (`actorId`),
+  KEY `audit_log_target_idx` (`targetType`, `targetId`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `coupons` (
+  `id` VARCHAR(191) NOT NULL,
+  `code` VARCHAR(40) NOT NULL,
+  `description` VARCHAR(160) NULL,
+  `percentOff` TINYINT UNSIGNED NOT NULL,
+  `validFrom` DATETIME(3) NULL,
+  `validUntil` DATETIME(3) NULL,
+  `maxUses` INTEGER NULL,
+  `userId` VARCHAR(191) NULL,
+  `batch` VARCHAR(40) NULL,
+  `active` BOOLEAN NOT NULL DEFAULT true,
+  `createdBy` VARCHAR(191) NULL,
+  `createdByEmail` VARCHAR(254) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `coupons_code_key` (`code`),
+  UNIQUE KEY `coupons_batch_user_key` (`batch`, `userId`),
+  KEY `coupons_userId_idx` (`userId`),
+  KEY `coupons_active_idx` (`active`, `createdAt`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `coupon_redemptions` (
+  `id` VARCHAR(191) NOT NULL,
+  `couponId` VARCHAR(191) NOT NULL,
+  `userId` VARCHAR(191) NULL,
+  `email` VARCHAR(254) NULL,
+  `orderId` VARCHAR(191) NULL,
+  `amountOffCents` INTEGER NOT NULL DEFAULT 0,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `coupon_redemptions_order_key` (`couponId`, `orderId`),
+  KEY `coupon_redemptions_coupon_idx` (`couponId`, `createdAt`),
+  KEY `coupon_redemptions_user_idx` (`userId`),
+  CONSTRAINT `coupon_redemptions_couponId_fkey` FOREIGN KEY (`couponId`) REFERENCES `coupons` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `orders` (
+  `id` VARCHAR(191) NOT NULL,
+  `code` VARCHAR(16) NOT NULL,
+  `userId` VARCHAR(191) NULL,
+  `customerName` VARCHAR(120) NULL,
+  `customerEmail` VARCHAR(254) NOT NULL,
+  `customerPhone` VARCHAR(30) NULL,
+  `items` TEXT NOT NULL,
+  `subtotalCents` INTEGER NOT NULL DEFAULT 0,
+  `discountCents` INTEGER NOT NULL DEFAULT 0,
+  `shippingCents` INTEGER NOT NULL DEFAULT 0,
+  `totalCents` INTEGER NOT NULL DEFAULT 0,
+  `currency` CHAR(3) NOT NULL DEFAULT 'BRL',
+  `couponId` VARCHAR(191) NULL,
+  `couponCode` VARCHAR(40) NULL,
+  `paymentStatus` ENUM('PENDING', 'PAID', 'FAILED', 'REFUNDED') NOT NULL DEFAULT 'PENDING',
+  `paymentGateway` VARCHAR(30) NULL,
+  `paymentExternalId` VARCHAR(120) NULL,
+  `paidAt` DATETIME(3) NULL,
+  `fulfillment` ENUM('DELIVERY', 'PICKUP') NOT NULL DEFAULT 'PICKUP',
+  `pickupPointId` VARCHAR(191) NULL,
+  `shippingAddress` TEXT NULL,
+  `deliveryStatus` ENUM('PENDING', 'PREPARING', 'READY', 'SHIPPED', 'DELIVERED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+  `deliveredAt` DATETIME(3) NULL,
+  `deliveredByEmail` VARCHAR(254) NULL,
+  `notes` TEXT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `orders_code_key` (`code`),
+  UNIQUE KEY `orders_payment_external_key` (`paymentGateway`, `paymentExternalId`),
+  KEY `orders_createdAt_idx` (`createdAt`),
+  KEY `orders_payment_idx` (`paymentStatus`, `createdAt`),
+  KEY `orders_delivery_idx` (`deliveryStatus`, `createdAt`),
+  KEY `orders_pickupPointId_idx` (`pickupPointId`),
+  KEY `orders_userId_idx` (`userId`),
+  KEY `orders_customerEmail_idx` (`customerEmail`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `payment_events` (
+  `id` VARCHAR(191) NOT NULL,
+  `gateway` VARCHAR(30) NOT NULL,
+  `eventId` VARCHAR(191) NOT NULL,
+  `eventType` VARCHAR(60) NULL,
+  `externalId` VARCHAR(120) NULL,
+  `orderId` VARCHAR(191) NULL,
+  `paymentStatus` VARCHAR(20) NULL,
+  `result` VARCHAR(40) NULL,
+  `message` VARCHAR(300) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `processedAt` DATETIME(3) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `payment_events_event_key` (`gateway`, `eventId`),
+  KEY `payment_events_order_idx` (`orderId`, `createdAt`),
+  KEY `payment_events_createdAt_idx` (`createdAt`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `email_log` (
+  `id` VARCHAR(191) NOT NULL,
+  `toEmail` VARCHAR(254) NOT NULL,
+  `subject` VARCHAR(250) NOT NULL,
+  `kind` VARCHAR(40) NOT NULL DEFAULT 'other',
+  `status` ENUM('SENT', 'FAILED') NOT NULL,
+  `errorStage` VARCHAR(40) NULL,
+  `errorMessage` VARCHAR(300) NULL,
+  `userId` VARCHAR(191) NULL,
+  `relatedId` VARCHAR(191) NULL,
+  `durationMs` INT NOT NULL DEFAULT 0,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `email_log_createdAt_idx` (`createdAt`),
+  KEY `email_log_toEmail_idx` (`toEmail`),
+  KEY `email_log_status_idx` (`status`, `createdAt`),
+  KEY `email_log_kind_idx` (`kind`, `createdAt`)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `pickup_points` (
+  `id` VARCHAR(191) NOT NULL,
+  `slug` VARCHAR(80) NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `kind` ENUM('MACHINE', 'PARTNER', 'STORE', 'CAMPUS') NOT NULL DEFAULT 'MACHINE',
+  `address` VARCHAR(240) NOT NULL,
+  `neighborhood` VARCHAR(80) NOT NULL,
+  `city` VARCHAR(80) NOT NULL DEFAULT 'Brasília',
+  `uf` CHAR(2) NOT NULL DEFAULT 'DF',
+  `cep` VARCHAR(9) NULL,
+  `lat` DECIMAL(9,6) NULL,
+  `lng` DECIMAL(9,6) NULL,
+  `hours` TEXT NULL,
+  `notes` TEXT NULL,
+  `photoUrl` VARCHAR(500) NULL,
+  `active` BOOLEAN NOT NULL DEFAULT true,
+  `publicVisible` BOOLEAN NOT NULL DEFAULT true,
+  `sortOrder` INTEGER NOT NULL DEFAULT 0,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `pickup_points_slug_key` (`slug`),
+  KEY `pickup_points_public_idx` (`active`, `publicVisible`, `sortOrder`)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `machines` (
+  `id` VARCHAR(191) NOT NULL,
+  `pickupPointId` VARCHAR(191) NOT NULL,
+  `label` VARCHAR(80) NOT NULL,
+  `serial` VARCHAR(80) NULL,
+  `capacity` INTEGER NOT NULL DEFAULT 0,
+  `stock` INTEGER NOT NULL DEFAULT 0,
+  `temperatureC` DECIMAL(4,1) NULL,
+  `status` ENUM('ONLINE', 'OFFLINE', 'MAINTENANCE') NOT NULL DEFAULT 'ONLINE',
+  `lastSeenAt` DATETIME(3) NULL,
+  `lastRestockAt` DATETIME(3) NULL,
+  `notes` TEXT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `machines_pickupPointId_idx` (`pickupPointId`),
+  CONSTRAINT `machines_pickupPointId_fkey` FOREIGN KEY (`pickupPointId`) REFERENCES `pickup_points` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `machine_restocks` (
+  `id` VARCHAR(191) NOT NULL,
+  `machineId` VARCHAR(191) NOT NULL,
+  `quantity` INTEGER NOT NULL,
+  `actorEmail` VARCHAR(254) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `machine_restocks_machine_idx` (`machineId`, `createdAt`),
+  CONSTRAINT `machine_restocks_machineId_fkey` FOREIGN KEY (`machineId`) REFERENCES `machines` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+

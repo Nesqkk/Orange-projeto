@@ -207,6 +207,27 @@ Os dois sites ficam na **Hostinger** (hospedagem compartilhada).
 > [!WARNING]
 > - O deploy **substitui o site inteiro**. Na API, leve junto a pasta `email/` com `poster-boas-vindas.jpg` e `gomo-acenando.png`.
 > - Migrations rodam **à mão**, no phpMyAdmin, **depois de um backup**. A API nunca altera o banco sozinha.
+> - Rode as migrations **no banco que está em `DB_NAME`** no `orange-config.php` do servidor. A conta tem outros bancos (inclusive o do backend antigo), e o que aparece ligado ao domínio no hPanel não é necessariamente o da API.
+> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai.
+> - Se a importação de um `.sql` parar no meio, cole o SQL na aba **SQL** em vez de importar o arquivo, e confira na API (as rotas públicas `/api/pickup-points` e `/api/coupons/validate` dão `DB42S02` enquanto falta tabela).
+
+<details>
+<summary><b>🗄️ Migrations do painel adm (2026-11-28)</b></summary>
+
+Ordem: `01` permissões e auditoria · `03` cupons · `04` origem dos cadastros (UTM) · `05` pedidos · `07` histórico de e-mails · `09` pontos de retirada.
+
+A `00` é só para um banco criado pelo backend antigo (sem `users.emailVerified`); o próprio arquivo explica como conferir. Uma instalação nova usa só o `schema.sql`, que já inclui tudo.
+
+Para conferir depois (deve voltar **sem nenhuma linha**):
+
+```sql
+SELECT t.nome FROM (SELECT 'audit_log' nome UNION ALL SELECT 'coupons' UNION ALL SELECT 'coupon_redemptions'
+  UNION ALL SELECT 'orders' UNION ALL SELECT 'payment_events' UNION ALL SELECT 'email_log'
+  UNION ALL SELECT 'pickup_points' UNION ALL SELECT 'machines' UNION ALL SELECT 'machine_restocks') t
+WHERE NOT EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = t.nome);
+```
+
+</details>
 > - Não edite arquivos direto no servidor. Mude no Git e publique, para produção e repositório não se separarem.
 
 <details>

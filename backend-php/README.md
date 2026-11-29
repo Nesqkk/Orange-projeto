@@ -6,7 +6,7 @@ API para o plano compartilhado Hostinger, sem runtime Node.js. Requer PHP 8.3+ c
 
 1. Crie um banco novo e vazio no hPanel; não use os bancos existentes do Orange sem autorização, revisão dos dados e backup verificado.
 2. Importe `schema.sql` nesse banco vazio. A API não cria nem altera tabelas automaticamente.
-   Para uma instalação existente, execute também `migrations/2026-11-26-comunicados-html.sql` para habilitar layouts HTML personalizados nos comunicados.
+   O `schema.sql` já inclui as migrations até 2026-11-28 (painel adm). Para uma instalação existente, rode no banco de `DB_NAME` as migrations que ainda não foram aplicadas, na ordem do nome do arquivo e depois de um backup; a `2026-11-28-00` só serve para bancos criados pelo backend antigo (o arquivo explica como conferir). Rode as migrations **antes** de publicar a API nova.
 3. Publique o conteúdo de `backend-php/` como website PHP em `api-app.bebaorange.com`.
 4. Copie `config.example.php` para `orange-config.php` no diretório acima de `public_html` e preencha-o somente no servidor. Nunca coloque o arquivo privado em `public_html` ou no repositório.
 5. Execute `php seed-admin.php` uma única vez com `SEED_ADMIN_USERS` no arquivo privado. O comando recusa sobrescrever uma conta existente; remova as credenciais de administrador depois do seed.

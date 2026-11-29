@@ -1,15 +1,19 @@
--- Alinha o banco de produção com o schema.sql ANTES das migrations do painel (01 em diante).
--- O banco de produção veio do backend antigo (Prisma) e nunca recebeu a confirmação de e-mail nem o limite
--- de tentativas no banco: faltam users.emailVerified e as tabelas email_verification_tokens e api_rate_limits.
--- Sem isso, a migration 01 falha (ela usa AFTER `emailVerified`) e a API nova não deixa ninguém entrar.
--- Rode no phpMyAdmin, no banco da API, DEPOIS de um backup. Rodar duas vezes dá erro de coluna duplicada
--- no ALTER e não muda nada (as tabelas usam IF NOT EXISTS).
+-- SÓ PARA BANCO CRIADO PELO BACKEND ANTIGO (Prisma/NestJS, tem a tabela `_prisma_migrations`).
+-- O banco que a API PHP usa foi criado pelo schema.sql e já tem tudo isto: NÃO rode nele.
+--
+-- Como saber: no banco que está em DB_NAME no orange-config.php do servidor, rode
+--   SHOW COLUMNS FROM `users` LIKE 'emailVerified';
+-- Voltou uma linha = não precisa desta migration. Voltou vazio = rode esta antes da 01.
+--
+-- O que faz: o backend antigo nunca recebeu a confirmação de e-mail nem o limite de tentativas no banco
+-- (faltam users.emailVerified e as tabelas email_verification_tokens e api_rate_limits). Sem isso a 01 falha
+-- (ela usa AFTER `emailVerified`) e a API não deixa ninguém entrar. As contas existentes ficam confirmadas.
+-- Rode no phpMyAdmin DEPOIS de um backup. NÃO rode duas vezes: o UPDATE confirmaria cadastros novos
+-- que ainda não confirmaram o e-mail.
 
 ALTER TABLE `users`
   ADD COLUMN `emailVerified` BOOLEAN NOT NULL DEFAULT false AFTER `mfaBackupCodes`;
 
--- Contas que já existiam foram criadas antes da confirmação de e-mail: ficam confirmadas,
--- senão a API nova recusaria o login de todo mundo (clientes e equipe).
 UPDATE `users` SET `emailVerified` = true;
 
 CREATE TABLE IF NOT EXISTS `email_verification_tokens` (
