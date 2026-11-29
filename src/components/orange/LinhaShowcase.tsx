@@ -10,6 +10,8 @@ export default function LinhaShowcase() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const linhaRef = useRef<Linha3D | null>(null);
   const [produto, setProduto] = useState<ProdutoLinha>("copo");
+  // O 3D monta depois (perto da tela): se a pessoa já trocou de produto, ele já nasce no escolhido.
+  const produtoRef = useRef<ProdutoLinha>("copo");
   const [falhou, setFalhou] = useState(false);
   // Os números saem pela ordem de compra. Quantos já foram vendidos vem da variável NEXT_PUBLIC_FOUNDERS_VENDIDOS.
   const vendidos = Math.min(1000, Math.max(0, Number(process.env.NEXT_PUBLIC_FOUNDERS_VENDIDOS) || 0));
@@ -18,13 +20,30 @@ export default function LinhaShowcase() {
   const numeroTexto = String(numero).padStart(4, "0");
 
   useEffect(() => {
-    if (!canvasRef.current) return;
-    try {
-      linhaRef.current = iniciarLinha(canvasRef.current, { produto: "copo", cor: "preto", numero });
-    } catch {
-      setFalhou(true);
-    }
-    return () => { linhaRef.current?.destruir(); linhaRef.current = null; };
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Montar o 3D trava a página por 1,5 s num celular. Fica abaixo do topo, então só monta quando
+    // estiver chegando perto da tela, e no tempo ocioso do navegador, para não brigar com as garrafas do topo.
+    let ocioso = 0;
+    const montar = () => {
+      try {
+        linhaRef.current = iniciarLinha(canvas, { produto: produtoRef.current, cor: "preto", numero });
+      } catch {
+        setFalhou(true);
+      }
+    };
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      ocioso = typeof requestIdleCallback === "function" ? requestIdleCallback(montar, { timeout: 500 }) : window.setTimeout(montar, 0);
+    }, { rootMargin: "400px 0px" });
+    io.observe(canvas);
+    return () => {
+      io.disconnect();
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(ocioso); else clearTimeout(ocioso);
+      linhaRef.current?.destruir();
+      linhaRef.current = null;
+    };
   }, []);
 
   if (falhou) return null;
@@ -37,7 +56,7 @@ export default function LinhaShowcase() {
       </div>
       <div className="linha-produtos" role="group" aria-label="Produto">
         {(["copo", "garrafa"] as const).map((p) => (
-          <button key={p} type="button" aria-pressed={produto === p} onClick={() => { setProduto(p); linhaRef.current?.produto(p); }}>
+          <button key={p} type="button" aria-pressed={produto === p} onClick={() => { setProduto(p); produtoRef.current = p; linhaRef.current?.produto(p); }}>
             {p === "copo" ? "Copo, 473 ml" : "Garrafa, 600 ml"}
           </button>
         ))}

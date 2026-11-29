@@ -34,6 +34,21 @@ const PADRAO = {
   aoMudarModo: null,         // callback(modo) quando a troca de modo começa
 };
 
+// Baixa o modelo. URL terminada em .gz = o .glb comprimido com gzip (o CDN não comprime .glb e ele vai pela metade):
+// descomprime aqui com DecompressionStream. Navegador sem ele baixa o .glb cru (a mesma URL sem o .gz).
+// Se o servidor já mandou o .gz com Content-Encoding (o navegador descomprime sozinho), os bytes já chegam como glTF:
+// só descomprime quando eles começam com a assinatura do gzip (1f 8b).
+async function baixarGlb(url, init) {
+  const gz = /\.gz$/i.test(url);
+  const alvo = gz && typeof DecompressionStream !== 'function' ? url.replace(/\.gz$/i, '') : url;
+  const r = await fetch(alvo, init);
+  if (!r.ok) throw new Error(`GLB ${alvo}: HTTP ${r.status}`);
+  const bytes = await r.arrayBuffer();
+  const ini = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (ini[0] !== 0x1f || ini[1] !== 0x8b) return bytes;
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
 // tempos da entrada (s)
 const T = { jatoIni: 0.35, encherIni: 0.55, encherFim: 3.1, tampaIni: 3.35, tampaPouso: 3.8, tampaFim: 4.65 };
 const ALVO_CAMERA = new THREE.Vector3(0, 0.082, 0);
@@ -131,7 +146,7 @@ const TIPOS = {
     rotulo: 'Garrafa de vidro de suco de laranja Orange, com tampa de inox. Arraste em qualquer direção ou use as setas para girar; Home devolve a garrafa ao lugar.',
     T: { jatoIni: 0.35, encherIni: 0.55, encherFim: 3.4, tampaIni: 3.65, tampaPouso: 4.1, tampaFim: 5.3 },
     pose: POSE, defasagem: 2.2, freqBalanco: 0.071,   // fase e ritmo próprios: as duas não balançam juntas
-    altura: 0.228,
+    altura: 0.225,   // a do GLB (enquadra as duas antes de o modelo chegar, sem pulo quando ele chega)
     esticaSombra: 2.2,
     medidas(g) {
       const x = g.extras;
@@ -252,6 +267,9 @@ export function iniciarVitrine(canvas, opcoes = {}) {
   }
   const pode = (m) => MODOS[m] && MODOS[m].every((id) => G[id]);
   let modo = pode(cfg.mostrar) ? cfg.mostrar : (lista[0]?.id ?? 'pet');
+  // Nas duas, a página não espera os dois modelos: a PET aparece assim que fica pronta e o vidro entra quando chegar
+  // (no celular, esperar os dois atrasava a primeira garrafa em segundos).
+  const primeiras = (m) => (m === 'ambas' ? MODOS[m].slice(0, 1) : MODOS[m]);
 
   function novaGarrafa(id, op) {
     const tipo = TIPOS[id];
@@ -279,6 +297,8 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       },
       pose: { uy: 1, lado: 0, baixo: 0 },
       altura: tipo.altura, centro: tipo.altura / 2, nivel: PADRAO.nivel, sens: 0.006, meiaLarguraAgora: 0.05,
+      // raio até a quina antes do modelo chegar (o GLB confirma em medidas()): nas duas, a PET já entra no lugar certo
+      raioQuina: id === 'pet' ? RAIO_QUINA : 0.0325,
       raiz: null, garrafa: null, tampa: null, sombra: null, jato: null, volume: null, caixa: null, extras: {},
       bytes: null, preparo: null, pronta: false, acordar: null,
       ativa: false, saindo: false, entrou: false, inicio: 0, x: 0, xIni: 0, xFim: 0,
@@ -301,13 +321,15 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       g.base = typeof f === 'string' ? THREE.LoaderUtils.extractUrlBase(f) : '';
       g.bytes = f instanceof ArrayBuffer ? Promise.resolve(f)
         : typeof f === 'function' ? Promise.resolve().then(f)
-        : fetch(f, { signal: ac.signal, ...(g.urgente === false ? { priority: 'low' } : {}) })
-          .then((r) => { if (!r.ok) throw new Error(`GLB ${f}: HTTP ${r.status}`); return r.arrayBuffer(); });
+        : baixarGlb(f, { signal: ac.signal, ...(g.urgente === false ? { priority: 'low' } : {}) });
       g.bytes.catch(() => {});   // o erro é tratado por quem esperar os bytes
     }
     return g.bytes;
   }
-  for (const id of MODOS[modo]) if (G[id]) obterBytes(G[id]);
+  // nas duas, o vidro só começa a baixar quando a PET terminar: com a banda toda, a PET aparece antes
+  // (pedir os dois juntos com prioridade diferente não adiantava: o servidor entregava os dois em paralelo)
+  for (const id of primeiras(modo)) if (G[id]) obterBytes(G[id]);
+  if (modo === 'ambas') { const depois = () => { if (!destruido) obterBytes(G.vidro); }; G.pet.bytes.then(depois, depois); }
 
   // monta e compila a garrafa; devagar = em segundo plano, um passo por vez no tempo ocioso
   function preparar(g, devagar = false) {
@@ -1109,6 +1131,13 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     renderer.setAnimationLoop(quadroAnimado);
     prontoPromessa = arrancar();
   }
+  function entrar(g, inicio) {
+    g.x = g.xIni = g.xFim = xDe(modo, g);
+    g.inicio = inicio;
+    if (!cfg.intro) g.inicio -= g.tipo.T.tampaFim * 1000 + 4000;
+    g.entrou = true;
+    exibir(g, true);
+  }
   async function arrancar() {
     try {
       renderer.initTexture(uRuido.value);
@@ -1116,7 +1145,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       if (pisoDuplo) renderer.compile(new THREE.Mesh(piso.geometry, pisoDuplo), camera, scene);
       const esperaPiso = piso ? renderer.compileAsync(piso, camera, scene) : null;
       let alvo;
-      do { alvo = modo; await Promise.all(MODOS[alvo].map((id) => preparar(G[id]))); } while (!destruido && alvo !== modo);
+      do { alvo = modo; await Promise.all(primeiras(alvo).map((id) => preparar(G[id]))); } while (!destruido && alvo !== modo);
       await esperaPiso;
     } catch (e) { if (!destruido) falhar(e); return; }
     if (destruido) return;
@@ -1126,18 +1155,28 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     let atraso = 0;
     for (const g of lista) {
       if (!MODOS[modo].includes(g.id)) continue;
-      g.x = g.xIni = g.xFim = xDe(modo, g);
-      g.inicio = agora + atraso;
-      if (!cfg.intro) g.inicio -= g.tipo.T.tampaFim * 1000 + 4000;
+      if (g.pronta) entrar(g, agora + atraso);
       atraso += ATRASO_VIDRO * 1000;
-      g.entrou = true;
-      exibir(g, true);
     }
     if (piso) atualizarPiso();
     if (modo === 'ambas') criarFocos();
     ultimo = agoraMs();
     pronto = true; avisarCarregou = true; sujo = true;
     pausaDesde = agora;   // a entrada conta a partir do 1º quadro realmente desenhado
+    // nas duas, a que ainda não chegou (o vidro) entra no lugar dela quando estiver pronta, enchendo como na entrada.
+    // Se o modo mudou nesse meio-tempo, a troca cuida dela. Se falhar, a PET continua sozinha (e tenta de novo ao escolher).
+    for (const g of lista) {
+      if (!MODOS[modo].includes(g.id) || g.pronta) continue;
+      g.urgente = true;
+      preparar(g).then(() => {
+        if (destruido || modo !== 'ambas' || troca.ativa || g.ativa) return;
+        quadroDe(modo, quadro); enquadrar();   // com as medidas reais do modelo
+        for (const o of lista) if (o.ativa) o.x = o.xIni = o.xFim = xDe(modo, o);
+        entrar(g, Math.max(agoraMs(), G.pet.inicio + ATRASO_VIDRO * 1000));
+        if (piso) atualizarPiso();
+        focosSujos = true; sujo = true;
+      }, (e) => { if (!destruido) console.warn(`garrafa-3d: a garrafa '${g.id}' não carregou`, e); });
+    }
     // os bytes da outra garrafa já vêm agora, sem pressa (só rede); montar e compilar fica para depois da entrada
     for (const g of lista) if (!g.bytes) { g.urgente ??= false; ocioso(() => { if (!destruido) obterBytes(g); }, 2000); }
   }

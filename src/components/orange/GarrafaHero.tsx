@@ -35,7 +35,7 @@ export default function GarrafaHero({ fallback = null }: Props) {
     const inicial = modoDaUrl();
     setModo(inicial);
     const v = iniciarVitrine(canvas, {
-      garrafas: { pet: { glb: "/garrafa-orange.glb" }, vidro: { glb: "/garrafa-vidro.glb" } },
+      garrafas: { pet: { glb: "/garrafa-orange.glb.gz" }, vidro: { glb: "/garrafa-vidro.glb.gz" } },
       mostrar: inicial,
       piso: !matchMedia("(max-width: 760px)").matches,
       desvanecer: [0.84, 0.99],
