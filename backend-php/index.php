@@ -46,6 +46,7 @@ require_once __DIR__ . '/src/orders.php';
 require_once __DIR__ . '/src/email-log.php';
 require_once __DIR__ . '/src/api-errors.php';
 require_once __DIR__ . '/src/pickup.php';
+require_once __DIR__ . '/src/products.php';
 
 try {
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
@@ -83,6 +84,7 @@ try {
     orange_email_log_route($method, $path);
     orange_api_errors_route($method, $path);
     orange_pickup_route($method, $path);
+    orange_products_route($method, $path);
     orange_audit_route($method, $path);
     orange_fail(404, 'Rota não encontrada.');
 } catch (OrangeApiError $error) {

@@ -26,6 +26,7 @@ const ORANGE_PERMISSIONS = [
     'coupons.manage' => ['Gerenciar cupons', 'Marketing'],
     'metrics.view' => ['Ver métricas e origem dos leads', 'Marketing'],
     'orders.manage' => ['Gerenciar pedidos da pré-venda', 'Vendas'],
+    'products.manage' => ['Editar produtos da loja (preço, imagem, à venda)', 'Vendas'],
     'pickup.manage' => ['Gerenciar pontos de retirada e máquinas', 'Operação'],
     'emails.view' => ['Ver histórico de e-mails e reenviar', 'Sistema'],
     'logs.view' => ['Ver erros da API', 'Sistema'],
@@ -37,7 +38,7 @@ const ORANGE_DEFAULT_PERMISSIONS = [
     'MANAGER' => [
         'dashboard.view', 'customers.view', 'customers.manage', 'customers.export', 'support.manage',
         'plans.manage', 'broadcasts.send', 'coupons.manage', 'metrics.view', 'orders.manage',
-        'pickup.manage', 'emails.view', 'logs.view', 'audit.view',
+        'products.manage', 'pickup.manage', 'emails.view', 'logs.view', 'audit.view',
     ],
     'STAFF' => ['dashboard.view', 'customers.view', 'support.manage', 'orders.manage'],
 ];

@@ -3,18 +3,18 @@
 import { useState } from "react";
 import {
   Activity, ArrowUpRight, Megaphone, Boxes, Cable, CircleHelp, LayoutDashboard,
-  LogOut, Menu, ShieldCheck, UsersRound, X, UserCog, TicketPercent, ShoppingBag, LineChart, MailCheck, Bug, MapPin, ScrollText,
+  LogOut, Menu, ShieldCheck, UsersRound, X, UserCog, TicketPercent, ShoppingBag, LineChart, MailCheck, Bug, MapPin, ScrollText, Package,
 } from "lucide-react";
 import LogoOrange from "@/components/orange/LogoOrange";
 
 export type DashboardView = "overview" | "machines" | "support" | "plans" | "customers" | "broadcasts" | "connection" | "security"
-  | "team" | "coupons" | "orders" | "metrics" | "emails" | "errors" | "pickup" | "audit";
+  | "team" | "coupons" | "orders" | "metrics" | "emails" | "errors" | "pickup" | "audit" | "products";
 
 /** Permissão necessária para ver cada área (ver backend-php/src/permissions.php). */
 export const viewPermission: Partial<Record<DashboardView, string>> = {
   overview: "dashboard.view", support: "support.manage", customers: "customers.view", broadcasts: "broadcasts.send",
   plans: "plans.manage", team: "staff.manage", coupons: "coupons.manage", orders: "orders.manage", metrics: "metrics.view",
-  emails: "emails.view", errors: "logs.view", pickup: "pickup.manage", audit: "audit.view",
+  emails: "emails.view", errors: "logs.view", pickup: "pickup.manage", audit: "audit.view", products: "products.manage",
 };
 
 const items: { id: DashboardView; label: string; icon: typeof LayoutDashboard }[] = [
@@ -23,6 +23,7 @@ const items: { id: DashboardView; label: string; icon: typeof LayoutDashboard }[
   { id: "customers", label: "Clientes", icon: UsersRound },
   { id: "broadcasts", label: "Comunicados", icon: Megaphone },
   { id: "plans", label: "Planos", icon: Activity },
+  { id: "products", label: "Kit Founders", icon: Package },
   { id: "orders", label: "Pedidos", icon: ShoppingBag },
   { id: "coupons", label: "Cupons", icon: TicketPercent },
   { id: "metrics", label: "Métricas", icon: LineChart },

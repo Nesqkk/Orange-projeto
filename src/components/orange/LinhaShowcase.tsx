@@ -75,9 +75,9 @@ export default function LinhaShowcase() {
             <li>Novidades chegam antes para quem é fundador.</li>
             <li>Não volta depois que fecha.</li>
           </ul>
-          <a className="button button-dark founders-acao"
-            href={`mailto:oi@orange.com.br?subject=${encodeURIComponent(`Founders Edition: quero garantir o número ${numeroTexto}`)}&body=${encodeURIComponent(`Oi! Quero entrar na lista de espera da Founders Edition. Quero garantir o próximo número livre (hoje, o ${numeroTexto}).`)}`}>
-            {esgotado ? "Entrar na lista para a próxima edição" : `Garantir o número ${numeroTexto}`}
+          {/* A página do kit mostra preço, disponibilidade e o pagamento (tudo vem do painel). */}
+          <a className="button button-dark founders-acao" href="/kit-founders/">
+            {esgotado ? "Ver a próxima edição" : `Garantir o número ${numeroTexto}`}
           </a>
         </div>
       </div>

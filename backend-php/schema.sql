@@ -253,6 +253,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `paymentStatus` ENUM('PENDING', 'PAID', 'FAILED', 'REFUNDED') NOT NULL DEFAULT 'PENDING',
   `paymentGateway` VARCHAR(30) NULL,
   `paymentExternalId` VARCHAR(120) NULL,
+  `checkoutUrl` VARCHAR(500) NULL,
   `paidAt` DATETIME(3) NULL,
   `fulfillment` ENUM('DELIVERY', 'PICKUP') NOT NULL DEFAULT 'PICKUP',
   `pickupPointId` VARCHAR(191) NULL,
@@ -271,7 +272,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `orders_delivery_idx` (`deliveryStatus`, `createdAt`),
   KEY `orders_pickupPointId_idx` (`pickupPointId`),
   KEY `orders_userId_idx` (`userId`),
-  KEY `orders_customerEmail_idx` (`customerEmail`)
+  KEY `orders_customerEmail_idx` (`customerEmail`),
+  KEY `orders_user_created_idx` (`userId`, `createdAt`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `payment_events` (
@@ -366,3 +368,26 @@ CREATE TABLE IF NOT EXISTS `machine_restocks` (
   CONSTRAINT `machine_restocks_machineId_fkey` FOREIGN KEY (`machineId`) REFERENCES `machines` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
+
+-- ---------- Loja (migration 2026-11-29-10): produtos editáveis no painel. O Kit Founders começa fora de venda.
+CREATE TABLE IF NOT EXISTS `products` (
+  `id` VARCHAR(191) NOT NULL,
+  `sku` VARCHAR(40) NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `description` TEXT NULL,
+  `priceCents` INTEGER NOT NULL,
+  `maxInstallments` TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  `active` BOOLEAN NOT NULL DEFAULT false,
+  `stockLimit` INTEGER NULL,
+  `imageData` MEDIUMBLOB NULL,
+  `imageType` VARCHAR(20) NULL,
+  `imageUpdatedAt` DATETIME(3) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `products_sku_key` (`sku`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `products` (`id`, `sku`, `name`, `description`, `priceCents`, `maxInstallments`, `active`, `stockLimit`)
+VALUES ('6f1c2a90-0b7e-4f4a-9c1d-6b0a3c5e8f21', 'KIT-FOUNDERS', 'Kit Founders',
+  'Edição numerada para os primeiros 1.000 apoiadores da Orange. Retirada em um dos pontos da Orange.', 18900, 2, false, 1000);

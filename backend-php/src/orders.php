@@ -523,27 +523,41 @@ function orange_webhook_map_mercadopago_status(string $status): ?string
     };
 }
 
-/** Consulta o pagamento na API do Mercado Pago. Devolve [status, externalReference, amountCents, currency]. */
-function orange_webhook_fetch_mercadopago(string $token, string $paymentId): array
+/**
+ * Chamada à API do Mercado Pago com o access token. Devolve [status HTTP, corpo decodificado ou null].
+ * MERCADOPAGO_API_URL só existe para teste local (servidor falso); em produção fica o endereço oficial.
+ */
+function orange_mercadopago_request(string $method, string $path, ?array $body = null, ?string $idempotencyKey = null): array
 {
-    if (preg_match('/^\d{1,30}$/', $paymentId) !== 1) {
-        throw new OrangeApiError(400, 'Id de pagamento inválido.');
+    $token = orange_config('MERCADOPAGO_ACCESS_TOKEN');
+    if ($token === '') {
+        throw new OrangeApiError(503, 'O pagamento ainda não está configurado (falta MERCADOPAGO_ACCESS_TOKEN no servidor).');
     }
-    $url = 'https://api.mercadopago.com/v1/payments/' . $paymentId;
+    $url = rtrim(orange_config('MERCADOPAGO_API_URL', 'https://api.mercadopago.com'), '/') . $path;
     $headers = ['Authorization: Bearer ' . $token, 'Accept: application/json'];
+    $payload = null;
+    if ($body !== null) {
+        $payload = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $headers[] = 'Content-Type: application/json';
+    }
+    if ($idempotencyKey !== null) {
+        $headers[] = 'X-Idempotency-Key: ' . $idempotencyKey;
+    }
     if (function_exists('curl_init')) {
         $curl = curl_init($url);
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_TIMEOUT => 10,
+            CURLOPT_TIMEOUT => 15,
             CURLOPT_CONNECTTIMEOUT => 5,
-        ]);
+        ] + ($payload !== null ? [CURLOPT_POSTFIELDS => $payload] : []));
         $response = curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
         unset($curl);
     } else {
-        $context = stream_context_create(['http' => ['method' => 'GET', 'header' => implode("\r\n", $headers), 'timeout' => 10, 'ignore_errors' => true]]);
+        $context = stream_context_create(['http' => ['method' => $method, 'header' => implode("\r\n", $headers),
+            'timeout' => 15, 'ignore_errors' => true] + ($payload !== null ? ['content' => $payload] : [])]);
         $response = @file_get_contents($url, false, $context);
         $status = 0;
         foreach ($http_response_header ?? [] as $line) {
@@ -552,10 +566,20 @@ function orange_webhook_fetch_mercadopago(string $token, string $paymentId): arr
             }
         }
     }
-    if (!is_string($response) || $status !== 200) {
+    $decoded = is_string($response) ? json_decode($response, true) : null;
+    return [$status, is_array($decoded) ? $decoded : null];
+}
+
+/** Consulta o pagamento na API do Mercado Pago. Devolve [status, externalReference, amountCents, currency]. */
+function orange_webhook_fetch_mercadopago(string $token, string $paymentId): array
+{
+    if (preg_match('/^\d{1,30}$/', $paymentId) !== 1) {
+        throw new OrangeApiError(400, 'Id de pagamento inválido.');
+    }
+    [$status, $payment] = orange_mercadopago_request('GET', '/v1/payments/' . $paymentId);
+    if ($status !== 200) {
         throw new OrangeApiError(502, 'O Mercado Pago não respondeu a consulta do pagamento (HTTP ' . $status . ').');
     }
-    $payment = json_decode($response, true);
     if (!is_array($payment)) {
         throw new OrangeApiError(502, 'O Mercado Pago devolveu uma resposta inválida.');
     }

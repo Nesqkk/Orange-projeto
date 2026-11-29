@@ -19,6 +19,7 @@ import { AdminEmailLog } from "@/components/admin-email-log";
 import { AdminApiErrors } from "@/components/admin-api-errors";
 import { AdminPickup } from "@/components/admin-pickup";
 import { AdminAudit } from "@/components/admin-audit";
+import { AdminProducts } from "@/components/admin-products";
 import { apiFetch } from "@/lib/api";
 
 interface Plan {
@@ -103,6 +104,7 @@ const viewContent: Record<DashboardView, { kicker: string; title: ReactNode; pla
   emails: { kicker: "Sistema", title: <>E-mails <span>enviados.</span></>, plain: "E-mails enviados", description: "Histórico de envios, falhas e reenvio da confirmação." },
   errors: { kicker: "Sistema", title: <>Erros <span>da API.</span></>, plain: "Erros da API", description: "As últimas falhas registradas no servidor." },
   pickup: { kicker: "Operação", title: <>Pontos <span>de retirada.</span></>, plain: "Pontos de retirada", description: "Locais, horários e máquinas onde o cliente pega a Orange." },
+  products: { kicker: "Vendas", title: <>Kit <span>Founders.</span></>, plain: "Kit Founders", description: "Preço, parcelas, foto e se está à venda na página da pré-venda." },
   audit: { kicker: "Sistema", title: <>Registro <span>de ações.</span></>, plain: "Auditoria", description: "Quem fez o quê no painel, e quando." },
 };
 
@@ -317,6 +319,7 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
           {activeView === "errors" && <AdminApiErrors />}
           {activeView === "pickup" && <AdminPickup />}
           {activeView === "audit" && <AdminAudit />}
+          {activeView === "products" && <AdminProducts />}
           <footer className="page-footer"><span>ORANGE <i>·</i> PAINEL ADMINISTRATIVO</span><span>O LADO MAIS VIVO DA SUA ROTINA <span className="footer-dot" /></span></footer>
         </div>
       </main>

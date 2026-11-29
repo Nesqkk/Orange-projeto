@@ -185,6 +185,11 @@ Base: `https://api-app.bebaorange.com`
 | `GET` `PATCH` | `/api/admin/operations/tickets` | Atendimento 🔒 |
 | `GET` `POST` | `/api/admin/broadcasts` · `/preview` · `/test` · `/:id/send` | Comunicados 🔒 |
 | `GET` | `/api/admin/smtp-check` | Diagnóstico de e-mail 🔒 |
+| `GET` | `/api/products/kit-founders` · `/image` | Produto da pré-venda (preço, parcelas, foto, vendidos) |
+| `POST` | `/api/checkout` | Compra do Kit Founders: cria o pedido e devolve o link do Mercado Pago (exige conta de cliente) |
+| `GET` | `/api/orders/mine` | Pedidos do cliente logado |
+| `POST` | `/api/payments/webhook?gateway=mercadopago` | Notificação de pagamento do Mercado Pago (assinada) |
+| `GET` `PATCH` `POST` `DELETE` | `/api/admin/products/kit-founders` · `/image` | Preço, parcelas, à venda, limite e foto do kit 🔒 |
 | `POST` | `/mcp` | Servidor MCP público (só leitura) |
 
 🔒 = exige sessão de administrador.
@@ -212,9 +217,11 @@ Os dois sites ficam na **Hostinger** (hospedagem compartilhada).
 > - Se a importação de um `.sql` parar no meio, cole o SQL na aba **SQL** em vez de importar o arquivo, e confira na API (as rotas públicas `/api/pickup-points` e `/api/coupons/validate` dão `DB42S02` enquanto falta tabela).
 
 <details>
-<summary><b>🗄️ Migrations do painel adm (2026-11-28)</b></summary>
+<summary><b>🗄️ Migrations do painel adm e da loja</b></summary>
 
-Ordem: `01` permissões e auditoria · `03` cupons · `04` origem dos cadastros (UTM) · `05` pedidos · `07` histórico de e-mails · `09` pontos de retirada.
+Ordem: `2026-11-28-01` permissões e auditoria · `03` cupons · `04` origem dos cadastros (UTM) · `05` pedidos · `07` histórico de e-mails · `09` pontos de retirada · `2026-11-29-10` produtos e checkout (pode rodar de novo sem erro).
+
+**Pagamento (Mercado Pago):** no `orange-config.php` do servidor, `MERCADOPAGO_ACCESS_TOKEN` (Suas integrações › Credenciais de produção) e `MERCADOPAGO_WEBHOOK_SECRET` (Suas integrações › Webhooks, cadastrando `https://api-app.bebaorange.com/api/payments/webhook?gateway=mercadopago` com o evento *Pagamentos*). Sem o token, a página do kit avisa que o pagamento não está disponível; sem o segredo, o pedido não muda para pago sozinho. O Kit Founders começa **fora de venda**: ligue em Painel › Kit Founders depois de conferir preço e foto.
 
 A `00` é só para um banco criado pelo backend antigo (sem `users.emailVerified`); o próprio arquivo explica como conferir. Uma instalação nova usa só o `schema.sql`, que já inclui tudo.
 
