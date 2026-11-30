@@ -219,7 +219,7 @@ Os dois sites ficam na **Hostinger** (hospedagem compartilhada).
 <details>
 <summary><b>🗄️ Migrations do painel adm e da loja</b></summary>
 
-Ordem: `2026-11-28-01` permissões e auditoria · `03` cupons · `04` origem dos cadastros (UTM) · `05` pedidos · `07` histórico de e-mails · `09` pontos de retirada · `2026-11-29-10` produtos e checkout · `11` atendimento ao vivo e bot · `12` segurança da equipe, protocolo e WhatsApp (as três podem rodar de novo sem erro). Passo a passo completo em [DEPLOY-HOSTINGER.md](DEPLOY-HOSTINGER.md).
+Ordem: `2026-11-28-01` permissões e auditoria · `03` cupons · `04` origem dos cadastros (UTM) · `05` pedidos · `07` histórico de e-mails · `09` pontos de retirada · `2026-11-29-10` produtos e checkout · `11` atendimento ao vivo e bot · `12` segurança da equipe, protocolo e WhatsApp · `13` aviso por e-mail da resposta do atendimento (todas podem rodar de novo sem erro). Passo a passo completo em [DEPLOY-HOSTINGER.md](DEPLOY-HOSTINGER.md).
 
 **Pagamento (Mercado Pago):** no `orange-config.php` do servidor, `MERCADOPAGO_ACCESS_TOKEN` (Suas integrações › Credenciais de produção) e `MERCADOPAGO_WEBHOOK_SECRET` (Suas integrações › Webhooks, cadastrando `https://api-app.bebaorange.com/api/payments/webhook?gateway=mercadopago` com o evento *Pagamentos*). Sem o token, a página do kit avisa que o pagamento não está disponível; sem o segredo, o pedido não muda para pago sozinho. O Kit Founders começa **fora de venda**: ligue em Painel › Kit Founders depois de conferir preço e foto.
 

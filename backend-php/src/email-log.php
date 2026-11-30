@@ -10,7 +10,7 @@ declare(strict_types=1);
 //   orange_email_context('verification', $userId, $relatedId);
 // O contexto vale só para o PRÓXIMO envio (orange_send_email lê e limpa).
 
-const ORANGE_EMAIL_KINDS = ['verification', 'password_reset', 'welcome', 'broadcast', 'broadcast_test', 'other'];
+const ORANGE_EMAIL_KINDS = ['verification', 'password_reset', 'welcome', 'support_reply', 'broadcast', 'broadcast_test', 'other'];
 const ORANGE_EMAIL_RETENTION_DAYS = 180;
 
 /** Guarda o tipo (e quem/o quê) do próximo e-mail enviado. */

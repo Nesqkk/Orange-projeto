@@ -63,6 +63,7 @@ Não troque a senha do banco no hPanel sem atualizar `DB_PASSWORD` nesse arquivo
 | `2026-11-29-10` | produtos e checkout do Kit Founders |
 | `2026-11-29-11` | atendimento ao vivo, bot, respostas rápidas e configurações do suporte |
 | `2026-11-29-12` | segurança da equipe (senha provisória, MFA obrigatório, confirmação de senha), protocolo e WhatsApp nos chamados |
+| `2026-11-29-13` | aviso por e-mail ao cliente quando a equipe responde (presença na conversa e controle de repetição) |
 
 Uma instalação nova usa só o `schema.sql`, que já inclui todas.
 

@@ -118,6 +118,8 @@ CREATE TABLE `support_tickets` (
   `firstResponseAt` DATETIME(3) NULL,
   `lastCustomerMessageAt` DATETIME(3) NULL,
   `customerReadAt` DATETIME(3) NULL,
+  `customerSeenAt` DATETIME(3) NULL,
+  `customerNotifiedAt` DATETIME(3) NULL,
   `staffReadAt` DATETIME(3) NULL,
   `customerTypingAt` DATETIME(3) NULL,
   `staffTypingAt` DATETIME(3) NULL,

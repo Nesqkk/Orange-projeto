@@ -12,7 +12,7 @@ type Settings = {
   botEnabled: boolean; botName: string; greeting: string; followUpMessage: string; noMatchMessage: string;
   handoffMessage: string; resolvedMessage: string; outOfHoursMessage: string; handoffKeywords: string; confirmKeywords: string;
   maxBotReplies: number; outOfHoursAutoReply: boolean; autoAssignOnReply: boolean; autoCloseDays: number; hours: Record<Day, DayHours>;
-  whatsappEnabled: boolean; whatsappTemplate: string;
+  whatsappEnabled: boolean; whatsappTemplate: string; emailNotifyEnabled: boolean;
 };
 type Intent = { id: string; title: string; keywords: string; answer: string; active: boolean; sortOrder: number; hits: number };
 type OpenState = { openNow: boolean | null; nextChange: string | null; todayLabel: string };
@@ -294,7 +294,7 @@ type HourMode = "closed" | "range" | "24h";
 type RulesDraft = {
   hours: Record<Day, { mode: HourMode; open: string; close: string }>;
   outOfHoursAutoReply: boolean; outOfHoursMessage: string; autoAssignOnReply: boolean; autoCloseDays: number;
-  whatsappEnabled: boolean; whatsappTemplate: string;
+  whatsappEnabled: boolean; whatsappTemplate: string; emailNotifyEnabled: boolean;
 };
 
 function toRulesDraft(settings: Settings): RulesDraft {
@@ -305,7 +305,7 @@ function toRulesDraft(settings: Settings): RulesDraft {
       : item === "24h" ? { mode: "24h", open: "09:00", close: "18:00" }
         : { mode: "range", open: item.open, close: item.close };
   }
-  return { hours, outOfHoursAutoReply: settings.outOfHoursAutoReply, outOfHoursMessage: settings.outOfHoursMessage, autoAssignOnReply: settings.autoAssignOnReply, autoCloseDays: settings.autoCloseDays, whatsappEnabled: settings.whatsappEnabled, whatsappTemplate: settings.whatsappTemplate };
+  return { hours, outOfHoursAutoReply: settings.outOfHoursAutoReply, outOfHoursMessage: settings.outOfHoursMessage, autoAssignOnReply: settings.autoAssignOnReply, autoCloseDays: settings.autoCloseDays, whatsappEnabled: settings.whatsappEnabled, whatsappTemplate: settings.whatsappTemplate, emailNotifyEnabled: settings.emailNotifyEnabled };
 }
 
 export function SupportRulesPanel() {
@@ -324,7 +324,7 @@ export function SupportRulesPanel() {
       const item = draft.hours[id];
       hours[id] = item.mode === "closed" ? null : item.mode === "24h" ? "24h" : { open: item.open, close: item.close };
     }
-    const ok = await save({ hours: hours as Settings["hours"], outOfHoursAutoReply: draft.outOfHoursAutoReply, outOfHoursMessage: draft.outOfHoursMessage, autoAssignOnReply: draft.autoAssignOnReply, autoCloseDays: draft.autoCloseDays, whatsappEnabled: draft.whatsappEnabled, whatsappTemplate: draft.whatsappTemplate }, "Horário e regras salvos.");
+    const ok = await save({ hours: hours as Settings["hours"], outOfHoursAutoReply: draft.outOfHoursAutoReply, outOfHoursMessage: draft.outOfHoursMessage, autoAssignOnReply: draft.autoAssignOnReply, autoCloseDays: draft.autoCloseDays, whatsappEnabled: draft.whatsappEnabled, whatsappTemplate: draft.whatsappTemplate, emailNotifyEnabled: draft.emailNotifyEnabled }, "Horário e regras salvos.");
     if (ok) setDraft(null);
   }
 
@@ -353,6 +353,7 @@ export function SupportRulesPanel() {
           <TextArea id="rules-ooh" label="Mensagem fora do horário" value={draft.outOfHoursMessage} onChange={(value) => setDraft({ ...draft, outOfHoursMessage: value })} rows={3} />
           <label className="support-switch"><input type="checkbox" checked={draft.autoAssignOnReply} onChange={(event) => setDraft({ ...draft, autoAssignOnReply: event.target.checked })} /><span><strong>Quem responde assume</strong><small>A primeira pessoa que responder uma conversa sem responsável vira a responsável.</small></span></label>
           <div className="field"><label htmlFor="rules-close">Encerrar resolvidos parados há (dias)</label><input id="rules-close" type="number" min={0} max={90} value={draft.autoCloseDays} onChange={(event) => setDraft({ ...draft, autoCloseDays: Number(event.target.value) })} required /><small className="field-hint">0 = nunca encerrar sozinho. Se o cliente responder antes, a conversa reabre.</small></div>
+          <label className="support-switch"><input type="checkbox" checked={draft.emailNotifyEnabled} onChange={(event) => setDraft({ ...draft, emailNotifyEnabled: event.target.checked })} /><span><strong>Avisar o cliente por e-mail</strong><small>Quando a equipe responde e o cliente não está com a conversa aberta, ele recebe um e-mail com o protocolo e um trecho da resposta (no máximo um a cada 15 min por chamado).</small></span></label>
           <label className="support-switch"><input type="checkbox" checked={draft.whatsappEnabled} onChange={(event) => setDraft({ ...draft, whatsappEnabled: event.target.checked })} /><span><strong>Oferecer atendimento pelo WhatsApp</strong><small>O cliente pode deixar o número no chamado; a equipe chama com um clique, já com o protocolo.</small></span></label>
           <TextArea id="rules-whatsapp" label="Mensagem pronta do WhatsApp" hint="Obrigatório: {protocolo}. Também: {nome}, {atendente}, {assunto} e {ultima_mensagem}. A equipe pode ajustar antes de enviar." value={draft.whatsappTemplate} onChange={(value) => setDraft({ ...draft, whatsappTemplate: value })} rows={5} max={1500} />
           <div className="modal-actions"><button type="button" className="secondary-button" disabled={saving} onClick={() => setDraft(toRulesDraft(data.settings))}>Desfazer</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Salvando…" : "Salvar regras"}</button></div>

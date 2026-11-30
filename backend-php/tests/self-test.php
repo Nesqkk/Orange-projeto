@@ -149,4 +149,17 @@ try {
     check($error->status === 400, 'Invalid WhatsApp must fail with 400.');
 }
 
+// Aviso por e-mail da resposta da equipe.
+$nowTs = orange_timestamp('2026-11-29 12:00:00');
+check(orange_support_should_notify(true, null, null, null, $nowTs), 'Customer away and never notified must get the e-mail.');
+check(!orange_support_should_notify(false, null, null, null, $nowTs), 'Disabled notice still sent an e-mail.');
+check(!orange_support_should_notify(true, '2026-11-29 11:59:50', null, null, $nowTs), 'Customer watching the chat got an e-mail.');
+check(orange_support_should_notify(true, '2026-11-29 11:58:00', null, null, $nowTs), 'Customer who left two minutes ago did not get the e-mail.');
+check(!orange_support_should_notify(true, null, '2026-11-29 11:50:00', null, $nowTs), 'Second e-mail inside 15 minutes without reading.');
+check(orange_support_should_notify(true, null, '2026-11-29 11:50:00', '2026-11-29 11:55:00', $nowTs), 'Customer read the last notice; a new reply must notify again.');
+check(orange_support_should_notify(true, null, '2026-11-29 11:40:00', null, $nowTs), 'Notice older than 15 minutes must allow a new e-mail.');
+$replyHtml = orange_support_reply_email_html('https://app.bebaorange.com', '<Ana>', 'AT-261129-7K3Q', 'Pedido', 'Seu kit <b>chegou</b>', 'https://app.bebaorange.com/central-de-operacoes/?chamado=abc&x=1');
+check(str_contains($replyHtml, 'AT-261129-7K3Q') && str_contains($replyHtml, '&lt;b&gt;chegou') && str_contains($replyHtml, '&lt;Ana&gt;'), 'Support reply e-mail must escape the content and show the protocol.');
+check(str_contains($replyHtml, 'chamado=abc&amp;x=1'), 'Support reply e-mail link was not escaped.');
+
 fwrite(STDOUT, "PHP auth self-test passed.\n");

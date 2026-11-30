@@ -39,6 +39,7 @@ const ORANGE_SUPPORT_DEFAULTS = [
     'autoAssignOnReply' => true,
     'autoCloseDays' => 7,
     'whatsappEnabled' => true,
+    'emailNotifyEnabled' => true,
     'whatsappTemplate' => "Oi, {nome}! Aqui é {atendente}, da equipe Orange. Estou falando sobre o seu atendimento {protocolo}: \"{assunto}\".\n\nSua última mensagem: \"{ultima_mensagem}\"\n\nPodemos continuar por aqui?",
     'hours' => [
         'mon' => ['open' => '09:00', 'close' => '18:00'],
@@ -128,6 +129,7 @@ function orange_support_save_settings(array $admin, array $body): array
             'outOfHoursAutoReply' => orange_support_bool($value, 'Aviso fora do horário'),
             'autoAssignOnReply' => orange_support_bool($value, 'Assumir ao responder'),
             'whatsappEnabled' => orange_support_bool($value, 'Atendimento pelo WhatsApp'),
+            'emailNotifyEnabled' => orange_support_bool($value, 'Avisar o cliente por e-mail'),
             'whatsappTemplate' => orange_support_whatsapp_template($value),
             'botName' => orange_support_text($value, 'Nome do bot', 2, 40),
             'greeting', 'followUpMessage', 'noMatchMessage', 'handoffMessage', 'resolvedMessage', 'outOfHoursMessage'

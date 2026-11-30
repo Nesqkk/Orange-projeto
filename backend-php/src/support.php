@@ -397,6 +397,7 @@ function orange_add_ticket_message(array $user, string $ticketId, array $body): 
             $details['status'] = ['de' => $ticket['status'], 'para' => $set['status']];
         }
         orange_audit($user, 'ticket.reply', 'ticket', $ticketId, $details);
+        orange_support_notify_customer($ticketId, $content);
     } elseif (($ticket['botState'] ?? 'OFF') === 'ACTIVE') {
         orange_support_bot_after_customer($ticketId, $user, $content, false);
     }
@@ -447,6 +448,14 @@ function orange_support_sync(array $user, bool $forStaff): never
         );
         $statement->execute([$openId]);
         $row = $statement->fetch();
+        if ($row && !$forStaff && $row['userId'] === $user['id'] && ($_GET['visible'] ?? '') === '1') {
+            // Presença: com a conversa aberta e visível, a resposta da equipe não vira e-mail.
+            // Grava no máximo a cada 8 s para não escrever no banco a cada sincronização.
+            $seen = orange_db()->prepare(
+                'UPDATE support_tickets SET customerSeenAt = ? WHERE id = ? AND (customerSeenAt IS NULL OR customerSeenAt < ?)',
+            );
+            $seen->execute([orange_now(), $row['id'], gmdate('Y-m-d H:i:s', time() - 8)]);
+        }
         if ($row && ($forStaff || $row['userId'] === $user['id'])) {
             $typingAt = $forStaff ? $row['customerTypingAt'] : $row['staffTypingAt'];
             $typing = $typingAt !== null && orange_timestamp((string) $typingAt) >= time() - ORANGE_TYPING_SECONDS;
@@ -689,6 +698,104 @@ function orange_ticket_whatsapp(array $admin, string $ticketId, string $method, 
         'url' => 'https://wa.me/' . $ticket['whatsapp'] . '?text=' . rawurlencode($text),
         'ticket' => orange_ticket_payload($ticketId, true),
     ]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Aviso por e-mail quando a equipe responde e o cliente não está com a conversa aberta
+// ---------------------------------------------------------------------------------------------
+
+/** O cliente está olhando a conversa se o navegador dele sincronizou com ela aberta e visível há pouco. */
+const ORANGE_CUSTOMER_PRESENCE_SECONDS = 20;
+/** No máximo um e-mail por chamado nesse intervalo, enquanto o cliente não ler. */
+const ORANGE_CUSTOMER_NOTIFY_MINUTES = 15;
+
+/**
+ * Decide se manda o e-mail. Regras puras (sem banco) para o self-test:
+ * não manda com o aviso desligado, com o cliente olhando agora, nem se já avisou há pouco e ele ainda não leu.
+ */
+function orange_support_should_notify(bool $enabled, ?string $seenAt, ?string $notifiedAt, ?string $readAt, int $now): bool
+{
+    if (!$enabled) {
+        return false;
+    }
+    if ($seenAt !== null && orange_timestamp($seenAt) >= $now - ORANGE_CUSTOMER_PRESENCE_SECONDS) {
+        return false;
+    }
+    $readSinceNotice = $notifiedAt !== null && $readAt !== null && $readAt > $notifiedAt;
+    if ($notifiedAt !== null && !$readSinceNotice && orange_timestamp($notifiedAt) >= $now - ORANGE_CUSTOMER_NOTIFY_MINUTES * 60) {
+        return false;
+    }
+    return true;
+}
+
+function orange_support_reply_email_html(string $origin, string $name, string $protocol, string $subject, string $excerpt, string $link): string
+{
+    return orange_email_html(
+        $origin,
+        $name,
+        'A equipe Orange respondeu o seu atendimento ' . $protocol . '.',
+        'Respondemos ',
+        'seu atendimento.',
+        'A equipe Orange respondeu o atendimento ' . $protocol . ' ("' . $subject . '"):',
+        '"' . $excerpt . '"',
+        'Ver a conversa',
+        $link,
+        'Responda pela Central de Operações; este e-mail não recebe respostas.',
+    );
+}
+
+/**
+ * Manda o aviso depois que a resposta da equipe já foi gravada. Roda depois de devolver a resposta
+ * para quem atende (quando o servidor permite), e uma falha de SMTP nunca derruba a resposta.
+ */
+function orange_support_notify_customer(string $ticketId, string $content): void
+{
+    register_shutdown_function(static function () use ($ticketId, $content): void {
+        if (function_exists('litespeed_finish_request')) {
+            litespeed_finish_request();
+        } elseif (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        try {
+            $settings = orange_support_settings();
+            $statement = orange_db()->prepare(
+                'SELECT t.id, t.protocol, t.subject, t.status, t.customerSeenAt, t.customerNotifiedAt, t.customerReadAt,
+                        u.id AS userId, u.email, u.name, u.disabledAt
+                 FROM support_tickets t JOIN users u ON u.id = t.userId WHERE t.id = ? LIMIT 1',
+            );
+            $statement->execute([$ticketId]);
+            $row = $statement->fetch();
+            if (!$row || !empty($row['disabledAt']) || !orange_validate_email((string) $row['email'])
+                || !orange_support_should_notify((bool) $settings['emailNotifyEnabled'], $row['customerSeenAt'], $row['customerNotifiedAt'], $row['customerReadAt'], time())) {
+                return;
+            }
+            // Marca antes de enviar: dois pedidos ao mesmo tempo não mandam dois e-mails.
+            $claim = orange_db()->prepare(
+                'UPDATE support_tickets SET customerNotifiedAt = ? WHERE id = ? AND customerNotifiedAt <=> ?',
+            );
+            $claim->execute([orange_now(), $ticketId, $row['customerNotifiedAt']]);
+            if ($claim->rowCount() !== 1) {
+                return;
+            }
+            $excerpt = trim(preg_replace('/\s+/u', ' ', $content) ?? '');
+            if (orange_text_length($excerpt) > 280) {
+                $excerpt = mb_substr($excerpt, 0, 277, 'UTF-8') . '...';
+            }
+            $origin = orange_origin();
+            $link = rtrim($origin, '/') . '/central-de-operacoes/?chamado=' . rawurlencode($ticketId);
+            $name = (string) (orange_first_name($row['name']) ?: '');
+            $protocol = (string) ($row['protocol'] ?? '');
+            orange_email_context('support_reply', $row['userId'], $ticketId);
+            orange_send_email(
+                (string) $row['email'],
+                'Respondemos seu atendimento ' . $protocol . ' — Orange',
+                ($name !== '' ? "Olá, {$name}. " : 'Olá. ') . "A equipe Orange respondeu o atendimento {$protocol} (\"{$row['subject']}\"):\n\n\"{$excerpt}\"\n\nVeja e responda pela Central de Operações: {$link}\n\nEste e-mail não recebe respostas.",
+                orange_support_reply_email_html($origin, $name, $protocol, (string) $row['subject'], $excerpt, $link),
+            );
+        } catch (Throwable $error) {
+            error_log('Orange support notify: ' . get_class($error) . ': ' . $error->getMessage());
+        }
+    });
 }
 
 /** Encerra chamados resolvidos e parados há mais de N dias (roda no carregamento completo da fila). */

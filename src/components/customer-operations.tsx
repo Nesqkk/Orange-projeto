@@ -67,7 +67,11 @@ export function CustomerOperations({ email, name, mfaEnabled: initialMfa }: { em
   const sync = useCallback(async () => {
     const params = new URLSearchParams();
     if (cursor.current) params.set("since", cursor.current);
-    if (selectedId && !showComposer) params.set("open", selectedId);
+    if (selectedId && !showComposer) {
+      params.set("open", selectedId);
+      // Com a conversa visível, a API não manda e-mail quando a equipe responde.
+      if (document.visibilityState === "visible") params.set("visible", "1");
+    }
     try {
       const response = await apiFetch(`/api/support/sync?${params}`, { cache: "no-store" });
       if (response.status === 401) { router.replace("/login"); return; }
@@ -75,7 +79,11 @@ export function CustomerOperations({ email, name, mfaEnabled: initialMfa }: { em
       const data = await response.json() as SyncResponse;
       cursor.current = data.now;
       setTickets((current) => mergeTickets(current, data.tickets, data.full));
-      if (data.full) setSelectedId((current) => current || data.tickets[0]?.id || "");
+      if (data.full) {
+        // Link do e-mail de aviso: /central-de-operacoes/?chamado=<id> abre direto a conversa.
+        const wanted = new URLSearchParams(window.location.search).get("chamado");
+        setSelectedId((current) => current || (wanted && data.tickets.some((ticket) => ticket.id === wanted) ? wanted : data.tickets[0]?.id) || "");
+      }
       setTyping(data.open?.typing ? { id: data.open.id, name: data.open.typingName } : null);
       setOffline(false);
     } catch (caught) {
