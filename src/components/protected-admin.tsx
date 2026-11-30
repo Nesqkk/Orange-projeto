@@ -68,7 +68,7 @@ export function ProtectedAdmin() {
       <span>Seu acesso ao painel foi atualizado pelo dono da conta.</span>
       <button type="button" onClick={() => setAccessChanged(false)}>Ok</button>
     </div>}
-    {/* key: quando as pendências de segurança mudam, o painel recomeça na tela certa. */}
-    <AdminDashboard key={(admin.securityPending ?? []).join(",")} adminId={admin.id} adminName={admin.name} adminEmail={admin.email} mfaEnabled={admin.mfaEnabled} adminLevel={admin.adminLevel} permissions={admin.permissions} securityPending={admin.securityPending} />
+    {/* key: quando o acesso muda (nível, permissões, pendências), o painel recomeça com tudo atualizado. */}
+    <AdminDashboard key={accessKey(admin)} adminId={admin.id} adminName={admin.name} adminEmail={admin.email} mfaEnabled={admin.mfaEnabled} adminLevel={admin.adminLevel} permissions={admin.permissions} securityPending={admin.securityPending} />
   </>;
 }

@@ -49,7 +49,15 @@ export function AdminMyAccess({ onSecurityDone }: { onSecurityDone?: () => void 
       return null;
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    // O dono pode mudar o nível e as permissões a qualquer momento: a tela acompanha sem recarregar.
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, 30000);
+    const wake = () => { if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", wake); window.removeEventListener("focus", wake); };
+  }, [load]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Access["permissions"]>();
