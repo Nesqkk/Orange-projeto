@@ -5,11 +5,20 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
-// Log de erros privado (bloqueado no .htaccess): sem ele, a hospedagem não guarda o motivo das falhas.
-$orangeLogDir = __DIR__ . '/logs';
+// Log de erros privado: sem ele, a hospedagem não guarda o motivo das falhas.
+// Fica ACIMA da pasta publicada (ao lado do orange-config.php) porque cada deploy substitui a pasta
+// inteira e apagaria o log. Se não der para gravar lá, usa logs/ (bloqueado no .htaccess).
+$orangeLogDir = dirname(__DIR__) . '/orange-api-logs';
 if (!is_dir($orangeLogDir)) {
     @mkdir($orangeLogDir, 0750, true);
 }
+if (!is_dir($orangeLogDir) || !is_writable($orangeLogDir)) {
+    $orangeLogDir = __DIR__ . '/logs';
+    if (!is_dir($orangeLogDir)) {
+        @mkdir($orangeLogDir, 0750, true);
+    }
+}
+define('ORANGE_LOG_DIR', $orangeLogDir);
 ini_set('log_errors', '1');
 ini_set('error_log', $orangeLogDir . '/php-error.log');
 

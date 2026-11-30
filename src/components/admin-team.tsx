@@ -71,6 +71,12 @@ function passwordProblem(password: string, email: string, name: string) {
   return "";
 }
 
+/** Por que as permissões ainda não valem para a pessoa (vazio = valem). */
+function waitingReason(member: Pick<StaffMember, "pending">) {
+  const steps = [member.pending.includes("password") && "trocar a senha provisória", member.pending.includes("mfa") && "ativar a verificação em duas etapas"].filter(Boolean);
+  return steps.length ? steps.join(" e ") : "";
+}
+
 function lastSeen(value: string | null) {
   if (!value) return "nunca entrou";
   return `último acesso ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value))}`;
@@ -187,7 +193,7 @@ export function AdminTeam({ adminEmail, mfaEnabled = false }: { adminEmail: stri
       setEditing(null);
       setNotice(creating
         ? `Conta criada para ${member.email}. Passe a senha provisória por um canal seguro: no primeiro acesso a pessoa cria a dela${member.mfaRequired ? " e ativa a verificação em duas etapas" : ""}.`
-        : form.password && !editing.isSelf ? `Acesso de ${member.name || member.email} atualizado. A nova senha é provisória e as sessões dela foram encerradas.` : `Acesso de ${member.name || member.email} atualizado.`);
+        : form.password && !editing.isSelf ? `Acesso de ${member.name || member.email} atualizado. A nova senha é provisória e as sessões dela foram encerradas.` : waitingReason(member) ? `Acesso de ${member.name || member.email} salvo. Ele passa a valer quando a pessoa ${waitingReason(member)} (ela vê isso em "Meu acesso" ao entrar).` : `Acesso de ${member.name || member.email} atualizado. Se ela estiver com o painel aberto, o menu atualiza sozinho em até 1 minuto.`);
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : "Não foi possível salvar a conta.");
     } finally {
@@ -276,7 +282,7 @@ export function AdminTeam({ adminEmail, mfaEnabled = false }: { adminEmail: stri
                 </span>
               </span></div>
               <span title={member.level === "OWNER" ? "Acesso total" : member.permissions.map((key) => labelOf.get(key) ?? key).join(", ")}>
-                {levelInfo[member.level].label}<br /><small>{member.level === "OWNER" ? "acesso total" : `${member.permissions.length} ${member.permissions.length === 1 ? "permissão" : "permissões"}`}</small>
+                {levelInfo[member.level].label}<br /><small>{member.level === "OWNER" ? "acesso total" : `${member.permissions.length} ${member.permissions.length === 1 ? "permissão" : "permissões"}${member.pending.length ? " · em espera" : ""}`}</small>
               </span>
               <time dateTime={member.createdAt}>{dateLabel(member.createdAt)}<br /><small>{lastSeen(member.lastLoginAt)}</small></time>
               {canManage ? <div className="history-actions">
@@ -325,6 +331,7 @@ export function AdminTeam({ adminEmail, mfaEnabled = false }: { adminEmail: stri
               </div>
             </fieldset>)}
           {form.level !== "OWNER" && <p className="field-hint">{form.permissions.length} marcadas. Ao trocar o nível, as caixas voltam para o padrão dele.</p>}
+          {editing !== "new" && waitingReason(editing) && <p className="team-waiting" role="note"><strong>Permissões em espera.</strong> Você pode marcar e salvar à vontade, mas elas só passam a valer quando {editing.name || "a pessoa"} {waitingReason(editing)}. Enquanto isso, a conta só abre a tela "Meu acesso".</p>}
 
           {formError && <p className="customer-form-error" role="alert">{formError}</p>}
           <div className="modal-actions">

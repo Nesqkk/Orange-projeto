@@ -51,7 +51,8 @@ function orange_api_errors_route(string $method, string $path): bool
  */
 function orange_api_errors_log_path(): string
 {
-    $logsDir = dirname(__DIR__) . '/logs';
+    // index.php escolhe a pasta (de preferência fora da pasta publicada, para o deploy não apagar).
+    $logsDir = defined('ORANGE_LOG_DIR') ? ORANGE_LOG_DIR : dirname(__DIR__) . '/logs';
     $default = $logsDir . '/php-error.log';
     $configured = (string) ini_get('error_log');
     if ($configured === '' || $configured === 'syslog' || !str_ends_with($configured, '.log')) {
