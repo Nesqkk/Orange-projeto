@@ -35,6 +35,7 @@ require_once __DIR__ . '/src/mailer.php';
 require_once __DIR__ . '/src/auth.php';
 require_once __DIR__ . '/src/oauth.php';
 require_once __DIR__ . '/src/support.php';
+require_once __DIR__ . '/src/support-bot.php';
 require_once __DIR__ . '/src/admin.php';
 require_once __DIR__ . '/src/admin-overview.php';
 require_once __DIR__ . '/src/broadcasts.php';
@@ -72,6 +73,7 @@ try {
     }
     orange_auth_route($method, $path);
     orange_support_route($method, $path);
+    orange_support_admin_route($method, $path);
     orange_admin_overview($method, $path);
     orange_broadcast_route($method, $path);
     orange_admin_customers($method, $path);
@@ -88,7 +90,7 @@ try {
     orange_audit_route($method, $path);
     orange_fail(404, 'Rota não encontrada.');
 } catch (OrangeApiError $error) {
-    orange_json($error->status, ['message' => $error->getMessage()]);
+    orange_json($error->status, ['message' => $error->getMessage()] + ($error->reason !== null ? ['reason' => $error->reason] : []));
 } catch (PDOException $error) {
     // A mensagem do PDO pode citar a consulta, nunca a senha do banco: vai só para o log privado.
     error_log('Orange API database error [' . $error->getCode() . ']: ' . $error->getMessage() . ' @ ' . ($path ?? '?'));

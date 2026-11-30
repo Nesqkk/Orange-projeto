@@ -4,10 +4,14 @@ CREATE TABLE `users` (
   `id` VARCHAR(191) NOT NULL,
   `email` VARCHAR(254) NOT NULL,
   `name` VARCHAR(120) NULL,
+  `whatsapp` VARCHAR(20) NULL,
   `passwordHash` VARCHAR(191) NOT NULL,
   `role` ENUM('ADMIN', 'CUSTOMER') NOT NULL DEFAULT 'CUSTOMER',
   `adminLevel` ENUM('OWNER', 'MANAGER', 'STAFF') NULL,
   `permissions` TEXT NULL,
+  `mustChangePassword` BOOLEAN NOT NULL DEFAULT false,
+  `mfaRequired` BOOLEAN NOT NULL DEFAULT false,
+  `passwordChangedAt` DATETIME(3) NULL,
   `mfaEnabled` BOOLEAN NOT NULL DEFAULT false,
   `mfaSecret` TEXT NULL,
   `mfaPendingSecret` TEXT NULL,
@@ -20,6 +24,7 @@ CREATE TABLE `users` (
   `signupMethod` VARCHAR(10) NULL,
   `disabledAt` DATETIME(3) NULL,
   `createdBy` VARCHAR(191) NULL,
+  `lastLoginAt` DATETIME(3) NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` DATETIME(3) NOT NULL,
   UNIQUE KEY `users_email_key` (`email`),
@@ -46,6 +51,7 @@ CREATE TABLE `auth_sessions` (
   `tokenHash` CHAR(64) NOT NULL,
   `userId` VARCHAR(191) NOT NULL,
   `expiresAt` DATETIME(3) NOT NULL,
+  `elevatedUntil` DATETIME(3) NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY `auth_sessions_tokenHash_key` (`tokenHash`),
   KEY `auth_sessions_userId_idx` (`userId`),
@@ -97,13 +103,31 @@ CREATE TABLE `email_verification_tokens` (
 
 CREATE TABLE `support_tickets` (
   `id` VARCHAR(191) NOT NULL,
+  `protocol` VARCHAR(20) NULL,
   `userId` VARCHAR(191) NOT NULL,
   `subject` VARCHAR(160) NOT NULL,
   `status` ENUM('OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED') NOT NULL DEFAULT 'OPEN',
+  `assignedTo` VARCHAR(191) NULL,
+  `botState` ENUM('ACTIVE', 'HANDOFF', 'OFF') NOT NULL DEFAULT 'OFF',
+  `whatsapp` VARCHAR(20) NULL,
+  `contactPreference` ENUM('CHAT', 'WHATSAPP') NOT NULL DEFAULT 'CHAT',
+  `whatsappContactedAt` DATETIME(3) NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` DATETIME(3) NOT NULL,
+  `changedAt` DATETIME(3) NULL,
+  `firstResponseAt` DATETIME(3) NULL,
+  `lastCustomerMessageAt` DATETIME(3) NULL,
+  `customerReadAt` DATETIME(3) NULL,
+  `staffReadAt` DATETIME(3) NULL,
+  `customerTypingAt` DATETIME(3) NULL,
+  `staffTypingAt` DATETIME(3) NULL,
+  `staffTypingName` VARCHAR(120) NULL,
   KEY `support_tickets_userId_updatedAt_idx` (`userId`, `updatedAt`),
   KEY `support_tickets_status_updatedAt_idx` (`status`, `updatedAt`),
+  KEY `support_tickets_changedAt_idx` (`changedAt`),
+  KEY `support_tickets_userId_changedAt_idx` (`userId`, `changedAt`),
+  KEY `support_tickets_assignedTo_idx` (`assignedTo`),
+  UNIQUE KEY `support_tickets_protocol_key` (`protocol`),
   PRIMARY KEY (`id`),
   CONSTRAINT `support_tickets_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -111,7 +135,8 @@ CREATE TABLE `support_tickets` (
 CREATE TABLE `ticket_messages` (
   `id` VARCHAR(191) NOT NULL,
   `ticketId` VARCHAR(191) NOT NULL,
-  `authorId` VARCHAR(191) NOT NULL,
+  `authorId` VARCHAR(191) NULL,
+  `kind` ENUM('USER', 'BOT', 'NOTE', 'SYSTEM') NOT NULL DEFAULT 'USER',
   `content` TEXT NOT NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY `ticket_messages_ticketId_createdAt_idx` (`ticketId`, `createdAt`),
@@ -119,6 +144,42 @@ CREATE TABLE `ticket_messages` (
   CONSTRAINT `ticket_messages_ticketId_fkey` FOREIGN KEY (`ticketId`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `ticket_messages_authorId_fkey` FOREIGN KEY (`authorId`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Atendimento: configurações (chave => JSON), respostas do bot e respostas rápidas da equipe.
+CREATE TABLE `support_settings` (
+  `key` VARCHAR(60) NOT NULL,
+  `value` TEXT NOT NULL,
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedBy` VARCHAR(191) NULL,
+  PRIMARY KEY (`key`)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE `support_bot_intents` (
+  `id` VARCHAR(191) NOT NULL,
+  `title` VARCHAR(120) NOT NULL,
+  `keywords` TEXT NOT NULL,
+  `answer` TEXT NOT NULL,
+  `active` BOOLEAN NOT NULL DEFAULT true,
+  `sortOrder` INTEGER NOT NULL DEFAULT 0,
+  `hits` INTEGER NOT NULL DEFAULT 0,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `support_bot_intents_active_idx` (`active`, `sortOrder`)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE `support_quick_replies` (
+  `id` VARCHAR(191) NOT NULL,
+  `title` VARCHAR(80) NOT NULL,
+  `shortcut` VARCHAR(30) NULL,
+  `content` TEXT NOT NULL,
+  `sortOrder` INTEGER NOT NULL DEFAULT 0,
+  `createdBy` VARCHAR(191) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `support_quick_replies_sort_idx` (`sortOrder`)
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE `plans` (
   `id` VARCHAR(191) NOT NULL,

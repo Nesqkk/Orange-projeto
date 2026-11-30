@@ -3,12 +3,12 @@
 import { useState } from "react";
 import {
   Activity, ArrowUpRight, Megaphone, Boxes, Cable, CircleHelp, LayoutDashboard,
-  LogOut, Menu, ShieldCheck, UsersRound, X, UserCog, TicketPercent, ShoppingBag, LineChart, MailCheck, Bug, MapPin, ScrollText, Package,
+  LogOut, Menu, ShieldCheck, UsersRound, X, UserCog, BadgeCheck, TicketPercent, ShoppingBag, LineChart, MailCheck, Bug, MapPin, ScrollText, Package,
 } from "lucide-react";
 import LogoOrange from "@/components/orange/LogoOrange";
 
 export type DashboardView = "overview" | "machines" | "support" | "plans" | "customers" | "broadcasts" | "connection" | "security"
-  | "team" | "coupons" | "orders" | "metrics" | "emails" | "errors" | "pickup" | "audit" | "products";
+  | "team" | "coupons" | "orders" | "metrics" | "emails" | "errors" | "pickup" | "audit" | "products" | "access";
 
 /** Permissão necessária para ver cada área (ver backend-php/src/permissions.php). */
 export const viewPermission: Partial<Record<DashboardView, string>> = {
@@ -36,6 +36,7 @@ const system: { id: DashboardView; label: string; icon: typeof LayoutDashboard }
   { id: "errors", label: "Erros da API", icon: Bug },
   { id: "audit", label: "Auditoria", icon: ScrollText },
   { id: "security", label: "Segurança", icon: ShieldCheck },
+  { id: "access", label: "Meu acesso", icon: BadgeCheck },
 ];
 
 const upcoming: { id: DashboardView; label: string; icon: typeof LayoutDashboard }[] = [

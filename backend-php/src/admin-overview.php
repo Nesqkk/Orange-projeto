@@ -39,12 +39,13 @@ function orange_admin_overview(string $method, string $path): bool
     foreach ($db->query('SELECT status, COUNT(*) AS total FROM support_tickets GROUP BY status')->fetchAll() as $row) {
         $tickets[$row['status']] = (int) $row['total'];
     }
-    // Chamados ativos cuja última mensagem é do cliente: estão esperando a equipe.
+    // Chamados ativos, sem o bot cuidando, cuja última mensagem (fora notas internas) não é da equipe.
     $tickets['awaitingReply'] = (int) $db->query(
         'SELECT COUNT(*) FROM support_tickets t
-         WHERE t.status IN (\'OPEN\', \'IN_PROGRESS\')
-           AND (SELECT u.role FROM ticket_messages m JOIN users u ON u.id = m.authorId
-                WHERE m.ticketId = t.id ORDER BY m.createdAt DESC LIMIT 1) = \'CUSTOMER\'',
+         WHERE t.status IN (\'OPEN\', \'IN_PROGRESS\') AND t.botState <> \'ACTIVE\'
+           AND (SELECT CASE WHEN m.kind = \'USER\' AND m.authorId <> t.userId THEN 0 ELSE 1 END
+                FROM ticket_messages m WHERE m.ticketId = t.id AND m.kind <> \'NOTE\'
+                ORDER BY m.createdAt DESC LIMIT 1) = 1',
     )->fetchColumn();
 
     $plans = $db->query('SELECT COUNT(*) AS total, COALESCE(SUM(active = true), 0) AS active FROM plans')->fetch();

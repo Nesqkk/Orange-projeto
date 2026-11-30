@@ -7,6 +7,10 @@ require_once __DIR__ . '/../src/mailer.php';
 require_once __DIR__ . '/../src/auth.php';
 require_once __DIR__ . '/../src/broadcasts.php';
 require_once __DIR__ . '/../src/oauth.php';
+require_once __DIR__ . '/../src/permissions.php';
+require_once __DIR__ . '/../src/support.php';
+require_once __DIR__ . '/../src/support-bot.php';
+require_once __DIR__ . '/../src/pickup.php';
 
 function check(bool $condition, string $message): void
 {
@@ -104,5 +108,45 @@ check(orange_base64url_decode((string) ($unsubscribeQuery['e'] ?? '')) === 'ana@
 check(hash_equals(orange_unsubscribe_token('ana@exemplo.com'), (string) ($unsubscribeQuery['t'] ?? '')), 'Unsubscribe token does not validate.');
 check(orange_deliver_welcome_email('ana@exemplo.com') === false, 'Welcome e-mail failure must not throw (signup already succeeded).');
 check(function_exists('orange_welcome_new_account'), 'Google signup welcome helper is missing.');
+
+// Bot do atendimento: entende a mensagem sem banco (intents e horário passados direto).
+$botSettings = ORANGE_SUPPORT_DEFAULTS;
+$botIntents = [
+    ['id' => 'a', 'title' => 'Cupom', 'keywords' => 'cupom, desconto, primeira compra', 'answer' => 'Resposta do cupom.'],
+    ['id' => 'b', 'title' => 'Retirada', 'keywords' => 'retirar, endereço, máquina', 'answer' => 'Resposta da retirada.'],
+];
+check(orange_support_normalize('  Não, ENDEREÇO da Máquina?! ') === 'nao endereco da maquina', 'Support text normalization failed.');
+check(orange_support_keywords('Cupom, primeira  compra;;') === ['cupom', 'primeira compra'], 'Support keyword parsing failed.');
+check(orange_support_score('quero cupons', ['cupom']) === 0, 'Keyword matched inside another word.');
+$first = orange_support_bot_decide($botSettings, "Dúvida\nComo uso o CUPOM de desconto?", true, 0, 'Ana', true, $botIntents);
+check($first['action'] === 'answer' && $first['intent']['id'] === 'a', 'Bot did not pick the coupon answer.');
+check(count($first['messages']) === 3 && str_contains($first['messages'][0], 'Ana'), 'Bot first reply must greet by name, answer and ask.');
+$noName = orange_support_bot_decide($botSettings, 'cupom', true, 0, '', true, $botIntents);
+check(str_starts_with($noName['messages'][0], 'Oi!'), 'Bot greeting without a name reads badly.');
+$unknown = orange_support_bot_decide($botSettings, 'meu suco veio quente', true, 0, 'Ana', false, $botIntents);
+check($unknown['action'] === 'handoff' && count($unknown['messages']) === 3, 'Unknown question out of hours must hand off with the hours notice.');
+check(orange_support_bot_decide($botSettings, 'sim, era isso', false, 1, 'Ana', true, $botIntents)['action'] === 'resolve', 'Bot did not resolve on "sim".');
+check(orange_support_bot_decide($botSettings, 'não resolveu, quero um atendente', false, 1, 'Ana', true, $botIntents)['action'] === 'handoff', 'Bot did not hand off on request.');
+check(orange_support_bot_decide($botSettings, 'e o cupom?', false, 3, 'Ana', true, $botIntents)['action'] === 'handoff', 'Bot kept answering past the reply limit.');
+
+// Segurança da equipe: senha fraca, pendências e WhatsApp.
+check(orange_password_weakness('Caio-Staff-2026!', 'caio@orange.com', 'Caio Souza') !== null, 'Password containing the name was accepted.');
+check(orange_password_weakness('Tr0pical-Vento-81', 'ana@x.com', 'Ana') === null, 'A strong staff password was rejected.');
+check(orange_password_weakness('minhasenha123456', '', null) !== null, 'A common password sequence was accepted.');
+check(orange_password_weakness('aaaaaaaaaaaaB1!', '', null) !== null, 'A low-variety password was accepted.');
+check(orange_staff_pending(['role' => 'ADMIN', 'mustChangePassword' => true]) === ['password'], 'Provisional password must be pending.');
+check(orange_staff_pending(['role' => 'ADMIN', 'mfaRequired' => true, 'mfaEnabled' => false]) === ['mfa'], 'Required MFA must be pending.');
+check(orange_staff_permissions(['role' => 'ADMIN', 'adminLevel' => 'STAFF', 'mustChangePassword' => true]) === [], 'Pending staff kept permissions.');
+check(orange_staff_permissions(['role' => 'ADMIN', 'adminLevel' => 'STAFF', 'mustChangePassword' => true], true) !== [], 'Team screen must still see configured permissions.');
+check(orange_whatsapp_normalize('(61) 99876-5432') === '5561998765432', 'WhatsApp with mask was not normalized.');
+check(orange_whatsapp_normalize('+55 11 3456-7890') === '551134567890', 'Landline WhatsApp was not normalized.');
+check(orange_whatsapp_normalize('  ') === null, 'Empty WhatsApp must be null.');
+check(orange_whatsapp_label('5561998765432') === '(61) 99876-5432', 'WhatsApp label is wrong.');
+try {
+    orange_whatsapp_normalize('12345');
+    check(false, 'Invalid WhatsApp was accepted.');
+} catch (OrangeApiError $error) {
+    check($error->status === 400, 'Invalid WhatsApp must fail with 400.');
+}
 
 fwrite(STDOUT, "PHP auth self-test passed.\n");

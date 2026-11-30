@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, CircleHelp, Lock, LockOpen, Pencil, Plus, RefreshCw, Trash2, UserCog, X } from "lucide-react";
+import { Check, CircleHelp, KeyRound, Lock, LockOpen, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserCog, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useReauth } from "@/components/admin-reauth";
 
 type Level = "OWNER" | "MANAGER" | "STAFF";
 
 interface StaffMember {
   id: string; email: string; name: string | null; level: Level; permissions: string[]; customPermissions: boolean;
   mfaEnabled: boolean; disabledAt: string | null; createdAt: string; isSelf: boolean;
+  pending: ("password" | "mfa")[]; mustChangePassword: boolean; mfaRequired: boolean; lastLoginAt: string | null;
 }
 
 interface Catalog {
@@ -19,7 +21,7 @@ interface Catalog {
 
 interface Listing { staff: StaffMember[]; canManage: boolean; catalog: Catalog }
 
-interface Form { name: string; email: string; password: string; level: Level; permissions: string[] }
+interface Form { name: string; email: string; password: string; level: Level; permissions: string[]; mfaRequired: boolean }
 
 const levelInfo: Record<Level, { label: string; hint: string }> = {
   OWNER: { label: "Dono", hint: "Acesso total e gerencia a equipe" },
@@ -40,20 +42,48 @@ function sameSet(a: string[], b: string[]) {
   return a.length === b.length && a.every((item) => b.includes(item));
 }
 
+/** Senha provisória forte: 18 caracteres com minúscula, maiúscula, número e símbolo. */
 function randomPassword() {
-  const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint32Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (value) => alphabet[value % alphabet.length]).join("");
+  const sets = ["abcdefghjkmnpqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "-_!#%+="];
+  const all = sets.join("");
+  const pick = (chars: string) => { const value = new Uint32Array(1); crypto.getRandomValues(value); return chars[value[0] % chars.length]; };
+  const chars = [...sets.map(pick), ...Array.from({ length: 14 }, () => pick(all))];
+  for (let index = chars.length - 1; index > 0; index--) {
+    const value = new Uint32Array(1); crypto.getRandomValues(value);
+    const swap = value[0] % (index + 1);
+    [chars[index], chars[swap]] = [chars[swap], chars[index]];
+  }
+  return chars.join("");
 }
 
-export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: string }) {
+/** Mesmo critério da API (orange_password_weakness), para avisar antes de enviar. */
+function passwordProblem(password: string, email: string, name: string) {
+  if (!password) return "";
+  if (password.length < 12) return "Use pelo menos 12 caracteres.";
+  const lower = password.toLowerCase();
+  const local = email.split("@")[0]?.toLowerCase() ?? "";
+  if (local.length >= 4 && lower.includes(local)) return "Não use o e-mail na senha.";
+  if (name.toLowerCase().split(/\s+/).some((part) => part.length >= 4 && lower.includes(part))) return "Não use o nome da pessoa na senha.";
+  if (["123456", "senha", "password", "qwerty", "orange", "abcdef", "111111", "admin", "brasil"].some((item) => lower.replace(/[^a-z0-9]/g, "").includes(item))) return "Evite sequências comuns (123456, senha, orange…).";
+  if (new Set(password).size < 6) return "Use mais variedade de caracteres.";
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/].filter((pattern) => pattern.test(password)).length;
+  if (classes < 3) return "Misture minúscula, maiúscula, número e símbolo (pelo menos 3).";
+  return "";
+}
+
+function lastSeen(value: string | null) {
+  if (!value) return "nunca entrou";
+  return `último acesso ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value))}`;
+}
+
+export function AdminTeam({ adminEmail, mfaEnabled = false }: { adminEmail: string; adminLevel?: string; mfaEnabled?: boolean }) {
+  const reauth = useReauth(mfaEnabled);
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<StaffMember | "new" | null>(null);
-  const [form, setForm] = useState<Form>({ name: "", email: "", password: "", level: "STAFF", permissions: [] });
+  const [form, setForm] = useState<Form>({ name: "", email: "", password: "", level: "STAFF", permissions: [], mfaRequired: true });
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
@@ -101,13 +131,13 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
 
   function openCreate() {
     setEditing("new");
-    setForm({ name: "", email: "", password: randomPassword(), level: "STAFF", permissions: defaultsFor("STAFF") });
+    setForm({ name: "", email: "", password: randomPassword(), level: "STAFF", permissions: defaultsFor("STAFF"), mfaRequired: true });
     setFormError("");
   }
 
   function openEdit(member: StaffMember) {
     setEditing(member);
-    setForm({ name: member.name ?? "", email: member.email, password: "", level: member.level, permissions: member.level === "OWNER" ? [] : member.permissions });
+    setForm({ name: member.name ?? "", email: member.email, password: "", level: member.level, permissions: member.level === "OWNER" ? [] : member.permissions, mfaRequired: member.mfaRequired });
     setFormError("");
   }
 
@@ -135,12 +165,17 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
     const usesDefault = sameSet(form.permissions, defaultsFor(form.level))
       && (creating || editing.level !== form.level || !editing.customPermissions);
     if (form.level !== "OWNER") payload.permissions = usesDefault ? null : form.permissions;
-    if (creating) { payload.email = form.email.trim(); payload.password = form.password; }
-    else if (form.password) payload.password = form.password;
+    if (creating) { payload.email = form.email.trim(); payload.password = form.password; payload.mfaRequired = form.mfaRequired; }
+    else {
+      if (form.password) payload.password = form.password;
+      if (form.mfaRequired !== editing.mfaRequired) payload.mfaRequired = form.mfaRequired;
+    }
+    const problem = passwordProblem(form.password, creating ? form.email : editing.email, form.name);
+    if (problem) { setFormError(problem); return; }
     setSaving(true);
     setFormError("");
     try {
-      const response = await apiFetch(creating ? "/api/admin/staff" : `/api/admin/staff/${editing.id}`, {
+      const response = await reauth.request(creating ? "/api/admin/staff" : `/api/admin/staff/${editing.id}`, {
         method: creating ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -151,8 +186,8 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
       else replaceMember(member);
       setEditing(null);
       setNotice(creating
-        ? `Conta criada para ${member.email}. Passe a senha inicial por um canal seguro.`
-        : `Acesso de ${member.name || member.email} atualizado.`);
+        ? `Conta criada para ${member.email}. Passe a senha provisória por um canal seguro: no primeiro acesso a pessoa cria a dela${member.mfaRequired ? " e ativa a verificação em duas etapas" : ""}.`
+        : form.password && !editing.isSelf ? `Acesso de ${member.name || member.email} atualizado. A nova senha é provisória e as sessões dela foram encerradas.` : `Acesso de ${member.name || member.email} atualizado.`);
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : "Não foi possível salvar a conta.");
     } finally {
@@ -165,7 +200,7 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
     setError("");
     setNotice("");
     try {
-      const response = await apiFetch(`/api/admin/staff/${member.id}`, {
+      const response = await reauth.request(`/api/admin/staff/${member.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ disabled: !member.disabledAt }),
@@ -186,7 +221,7 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
     setBusyId(removing.id);
     setFormError("");
     try {
-      const response = await apiFetch(`/api/admin/staff/${removing.id}`, { method: "DELETE" });
+      const response = await reauth.request(`/api/admin/staff/${removing.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error(await errorMessage(response));
       setListing((current) => current && { ...current, staff: current.staff.filter((item) => item.id !== removing.id) });
       setNotice(`Conta de ${removing.email} excluída.`);
@@ -201,6 +236,7 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
   const staff = listing?.staff ?? [];
 
   return <>
+    {reauth.dialog}
     <section className="customer-tools">
       <p className="section-intro">{canManage
         ? "Crie contas para a equipe e escolha o que cada pessoa pode fazer no painel."
@@ -233,14 +269,17 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
                 <span className="customer-tags">
                   {member.isSelf && <em className="tag-ok">Você</em>}
                   {member.disabledAt && <em className="tag-warn">Bloqueada</em>}
-                  {member.mfaEnabled && <em>2 etapas</em>}
+                  {member.mfaEnabled && <em className="tag-ok">2 etapas ativa</em>}
+                  {member.pending.includes("password") && <em className="tag-warn">Senha provisória</em>}
+                  {member.pending.includes("mfa") && <em className="tag-warn">Falta ativar 2 etapas</em>}
+                  {member.mfaRequired && !member.pending.includes("mfa") && !member.mfaEnabled && <em>Exige 2 etapas</em>}
                   {member.customPermissions && member.level !== "OWNER" && <em>Acesso personalizado</em>}
                 </span>
               </span></div>
               <span title={member.level === "OWNER" ? "Acesso total" : member.permissions.map((key) => labelOf.get(key) ?? key).join(", ")}>
                 {levelInfo[member.level].label}<br /><small>{member.level === "OWNER" ? "acesso total" : `${member.permissions.length} ${member.permissions.length === 1 ? "permissão" : "permissões"}`}</small>
               </span>
-              <time dateTime={member.createdAt}>{dateLabel(member.createdAt)}</time>
+              <time dateTime={member.createdAt}>{dateLabel(member.createdAt)}<br /><small>{lastSeen(member.lastLoginAt)}</small></time>
               {canManage ? <div className="history-actions">
                 <button type="button" className="customer-edit-button" onClick={() => openEdit(member)} disabled={busyId === member.id}><Pencil size={14} /> Editar</button>
                 {!member.isSelf && <button type="button" className="customer-edit-button" onClick={() => void toggleBlock(member)} disabled={busyId === member.id}>
@@ -249,7 +288,7 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
                 {!member.isSelf && <button type="button" className="customer-edit-button plan-remove" onClick={() => { setRemoving(member); setFormError(""); }} disabled={busyId === member.id} aria-label={`Excluir ${member.email}`}><Trash2 size={14} /></button>}
               </div> : <span />}
             </article>)}</div>}
-      {listing && <p className="panel-foot">Dono vê e altera tudo. Gerente e funcionário só acessam o que estiver marcado na conta deles. Bloquear tira a pessoa do painel na hora.</p>}
+      {listing && <p className="panel-foot">Dono vê e altera tudo. Gerente e funcionário só acessam o que estiver marcado na conta deles e veem essa lista em "Meu acesso". A senha que o dono cria é provisória: até a pessoa trocar (e ativar as 2 etapas, se exigido) a conta não abre nenhuma área. Criar, alterar e excluir pedem sua senha de novo.</p>}
     </section>
 
     {editing && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setEditing(null); }}>
@@ -260,9 +299,10 @@ export function AdminTeam({ adminEmail }: { adminEmail: string; adminLevel?: str
             <div><label htmlFor="team-name">Nome</label><input id="team-name" required minLength={2} maxLength={120} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></div>
             <div><label htmlFor="team-email">E-mail de acesso</label><input id="team-email" type="email" required maxLength={254} value={form.email} disabled={editing !== "new"} onChange={(event) => setForm({ ...form, email: event.target.value })} /></div>
           </div>
-          <label htmlFor="team-password">{editing === "new" ? "Senha inicial" : "Nova senha (deixe vazio para manter)"}</label>
+          <label htmlFor="team-password">{editing === "new" ? "Senha provisória" : "Nova senha provisória (deixe vazio para manter)"}</label>
           <input id="team-password" type="text" autoComplete="new-password" spellCheck={false} autoCapitalize="off" minLength={12} maxLength={128} required={editing === "new"} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
-          <p className="field-hint">Mínimo de 12 caracteres. <button type="button" className="text-action" onClick={() => setForm({ ...form, password: randomPassword() })}>Gerar outra</button>{editing !== "new" && " Trocar a senha encerra as sessões abertas dessa pessoa."}</p>
+          <p className="field-hint"><KeyRound size={11} aria-hidden="true" /> {passwordProblem(form.password, editing === "new" ? form.email : editing.email, form.name) || "Senha forte."} A pessoa troca no primeiro acesso. <button type="button" className="text-action" onClick={() => setForm({ ...form, password: randomPassword() })}>Gerar outra</button>{editing !== "new" && " Trocar a senha encerra as sessões abertas dessa pessoa."}</p>
+          <label className="support-switch"><input type="checkbox" checked={form.mfaRequired} onChange={(event) => setForm({ ...form, mfaRequired: event.target.checked })} /><span><strong><ShieldCheck size={12} aria-hidden="true" /> Exigir verificação em duas etapas</strong><small>A conta só abre o painel depois de ativar um app autenticador. Recomendado para toda a equipe.</small></span></label>
 
           <fieldset className="choice-group">
             <legend>Nível</legend>

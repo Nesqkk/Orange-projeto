@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 final class OrangeApiError extends RuntimeException
 {
-    public function __construct(public readonly int $status, string $message)
+    /** $reason é um código curto para o painel reagir (ex.: "reauth", "password_change", "mfa_required"). */
+    public function __construct(public readonly int $status, string $message, public readonly ?string $reason = null)
     {
         parent::__construct($message);
     }
@@ -27,9 +28,9 @@ function orange_config(string $key, string $default = ''): string
     return in_array($key, ['DB_PASSWORD', 'SMTP_PASSWORD'], true) ? $value : trim($value);
 }
 
-function orange_fail(int $status, string $message): never
+function orange_fail(int $status, string $message, ?string $reason = null): never
 {
-    throw new OrangeApiError($status, $message);
+    throw new OrangeApiError($status, $message, $reason);
 }
 
 function orange_json(int $status, mixed $payload): never
@@ -189,6 +190,39 @@ function orange_validate_password(string $password): bool
     return $length >= 12 && $length <= 128 && strlen($password) <= 512;
 }
 
+/**
+ * Senha fraca demais para a equipe: repete o e-mail ou o nome, usa sequência comum
+ * ou tem pouca variedade. Devolve o motivo, ou null se estiver boa.
+ */
+function orange_password_weakness(string $password, string $email = '', ?string $name = null): ?string
+{
+    $lower = mb_strtolower($password, 'UTF-8');
+    $local = strtolower((string) strstr($email, '@', true));
+    if (strlen($local) >= 4 && str_contains($lower, $local)) {
+        return 'A senha não pode conter o e-mail.';
+    }
+    foreach (preg_split('/\s+/u', mb_strtolower(trim((string) $name), 'UTF-8')) ?: [] as $part) {
+        if (mb_strlen($part, 'UTF-8') >= 4 && str_contains($lower, $part)) {
+            return 'A senha não pode conter o nome da pessoa.';
+        }
+    }
+    $compact = preg_replace('/[^a-z0-9]/', '', $lower) ?? '';
+    foreach (['123456', 'senha', 'password', 'qwerty', 'orange', 'abcdef', '111111', 'admin', 'brasil'] as $common) {
+        if (str_contains($compact, $common)) {
+            return 'A senha usa uma sequência muito comum (como 123456, senha ou orange).';
+        }
+    }
+    if (count(array_unique(preg_split('//u', $password, -1, PREG_SPLIT_NO_EMPTY) ?: [])) < 6) {
+        return 'A senha precisa de mais variedade: use pelo menos 6 caracteres diferentes.';
+    }
+    $classes = (int) preg_match('/[a-z]/', $password) + (int) preg_match('/[A-Z]/', $password)
+        + (int) preg_match('/\d/', $password) + (int) preg_match('/[^a-zA-Z\d]/', $password);
+    if ($classes < 3) {
+        return 'Misture pelo menos 3 destes: letra minúscula, maiúscula, número e símbolo.';
+    }
+    return null;
+}
+
 function orange_hash_password(string $password): string
 {
     $algorithm = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
@@ -212,6 +246,9 @@ function orange_identity(array $user): array
         // O painel usa isso para esconder o que a conta não pode acessar (a API checa de novo em cada rota).
         $identity['adminLevel'] = ($user['adminLevel'] ?? null) ?: 'OWNER';
         $identity['permissions'] = orange_staff_permissions($user);
+        // O que falta para a conta usar o painel (senha provisória, MFA exigido pelo dono).
+        $identity['securityPending'] = orange_staff_pending($user);
+        $identity['mfaRequired'] = (bool) ($user['mfaRequired'] ?? false);
     }
     return $identity;
 }
@@ -296,7 +333,8 @@ function orange_auth_user(bool $adminOnly = false): array
     }
     $statement = orange_db()->prepare(
         'SELECT u.id, u.email, u.name, u.role, u.adminLevel, u.permissions, u.disabledAt, u.mfaEnabled,
-                s.id AS sessionId, s.expiresAt
+                u.mustChangePassword, u.mfaRequired, u.lastLoginAt, u.createdAt, u.createdBy,
+                s.id AS sessionId, s.expiresAt, s.elevatedUntil
          FROM auth_sessions s JOIN users u ON u.id = s.userId
          WHERE s.tokenHash = ? LIMIT 1',
     );
@@ -317,8 +355,12 @@ function orange_auth_user(bool $adminOnly = false): array
     if ($adminOnly && $user['role'] !== 'ADMIN') {
         orange_fail(401, 'Acesso restrito à equipe Orange.');
     }
-    unset($user['sessionId'], $user['expiresAt'], $user['disabledAt']);
+    // "Modo seguro": por alguns minutos depois de confirmar a senha, a sessão pode mexer na equipe.
+    $user['elevated'] = $user['elevatedUntil'] !== null && orange_timestamp((string) $user['elevatedUntil']) > time();
+    unset($user['sessionId'], $user['expiresAt'], $user['disabledAt'], $user['elevatedUntil']);
     $user['mfaEnabled'] = (bool) $user['mfaEnabled'];
+    $user['mustChangePassword'] = (bool) $user['mustChangePassword'];
+    $user['mfaRequired'] = (bool) $user['mfaRequired'];
     return $user;
 }
 
@@ -339,6 +381,8 @@ function orange_create_session(array $user): array
     ]);
     orange_set_cookie('orange_session', $token, $expires);
     orange_clear_cookie('orange_mfa_challenge');
+    $seen = orange_db()->prepare('UPDATE users SET lastLoginAt = ? WHERE id = ?');
+    $seen->execute([orange_now(), $user['id']]);
     return orange_identity($user);
 }
 

@@ -402,8 +402,9 @@ function orange_reset_password(array $body): never
         if ($consume->rowCount() !== 1) {
             orange_fail(401, 'Link inválido ou expirado.');
         }
-        $update = $db->prepare('UPDATE users SET passwordHash = ?, updatedAt = ? WHERE id = ?');
-        $update->execute([orange_hash_password($password), $now, $record['userId']]);
+        // Quem redefine pelo link do e-mail escolheu a própria senha: deixa de ser provisória.
+        $update = $db->prepare('UPDATE users SET passwordHash = ?, mustChangePassword = false, passwordChangedAt = ?, updatedAt = ? WHERE id = ?');
+        $update->execute([orange_hash_password($password), $now, $now, $record['userId']]);
         foreach (['auth_sessions', 'auth_challenges'] as $table) {
             $delete = $db->prepare("DELETE FROM {$table} WHERE userId = ?");
             $delete->execute([$record['userId']]);
@@ -485,6 +486,9 @@ function orange_disable_mfa(array $user, array $body): never
     if (!$record || !(bool) $record['mfaEnabled'] || empty($record['mfaSecret'])) {
         orange_fail(409, 'MFA não está ativado.');
     }
+    if ((bool) ($record['mfaRequired'] ?? false)) {
+        orange_fail(403, 'O dono da conta exige a verificação em duas etapas nesta conta. Só ele pode tirar essa exigência.');
+    }
     if (!orange_verify_mfa($record, $code, true)) {
         orange_fail(401, 'Código MFA inválido.');
     }
@@ -505,6 +509,76 @@ function orange_disable_mfa(array $user, array $body): never
         throw $error;
     }
     orange_json(200, ['enabled' => false]);
+}
+
+/** Troca de senha com a sessão aberta (obrigatória para quem está com a senha provisória). */
+function orange_change_password(array $user, array $body): never
+{
+    orange_auth_rate('password-change', 5);
+    $current = is_string($body['currentPassword'] ?? null) ? $body['currentPassword'] : '';
+    $next = is_string($body['newPassword'] ?? null) ? $body['newPassword'] : '';
+    $statement = orange_db()->prepare('SELECT passwordHash FROM users WHERE id = ? LIMIT 1');
+    $statement->execute([$user['id']]);
+    $hash = (string) $statement->fetchColumn();
+    if ($current === '' || !password_verify($current, $hash)) {
+        orange_fail(401, 'A senha atual não confere.');
+    }
+    if (!orange_validate_password($next)) {
+        orange_fail(400, 'A nova senha precisa ter entre 12 e 128 caracteres.');
+    }
+    if (hash_equals($current, $next)) {
+        orange_fail(400, 'A nova senha precisa ser diferente da atual.');
+    }
+    if ($user['role'] === 'ADMIN' && ($weak = orange_password_weakness($next, (string) $user['email'], $user['name'] ?? null)) !== null) {
+        orange_fail(400, $weak);
+    }
+    $db = orange_db();
+    $db->beginTransaction();
+    try {
+        $update = $db->prepare('UPDATE users SET passwordHash = ?, mustChangePassword = false, passwordChangedAt = ?, updatedAt = ? WHERE id = ?');
+        $update->execute([orange_hash_password($next), orange_now(), orange_now(), $user['id']]);
+        // Derruba as outras sessões abertas: quem tinha a senha antiga sai.
+        $delete = $db->prepare('DELETE FROM auth_sessions WHERE userId = ? AND tokenHash <> ?');
+        $delete->execute([$user['id'], orange_token_hash((string) orange_cookie('orange_session'))]);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
+    if ($user['role'] === 'ADMIN') {
+        orange_audit($user, 'staff.password_change', 'user', $user['id'], ['provisoria' => $user['mustChangePassword'] ? 'sim' : 'não']);
+    }
+    $fresh = orange_auth_user();
+    orange_json(200, orange_identity($fresh));
+}
+
+/** Confirma a senha (e o MFA, se ativo) e libera ações sensíveis nesta sessão por alguns minutos. */
+function orange_elevate_session(array $user, array $body): never
+{
+    orange_auth_rate('elevate', 5);
+    $password = is_string($body['password'] ?? null) ? $body['password'] : '';
+    $statement = orange_db()->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $statement->execute([$user['id']]);
+    $record = $statement->fetch();
+    if (!$record || $password === '' || !password_verify($password, (string) $record['passwordHash'])) {
+        orange_fail(401, 'Senha incorreta.');
+    }
+    if ((bool) $record['mfaEnabled']) {
+        $code = orange_string($body, 'code');
+        if ($code === '') {
+            orange_fail(401, 'Informe também o código do app autenticador.', 'reauth_mfa');
+        }
+        if (!orange_verify_mfa($record, $code, false)) {
+            orange_fail(401, 'Código do app autenticador inválido.', 'reauth_mfa');
+        }
+    }
+    $until = gmdate('Y-m-d H:i:s', time() + ORANGE_ELEVATION_MINUTES * 60);
+    $update = orange_db()->prepare('UPDATE auth_sessions SET elevatedUntil = ? WHERE tokenHash = ?');
+    $update->execute([$until, orange_token_hash((string) orange_cookie('orange_session'))]);
+    orange_audit($user, 'staff.reauth', 'user', $user['id']);
+    orange_json(200, ['elevatedUntil' => orange_iso_date($until)]);
 }
 
 function orange_auth_route(string $method, string $path): bool
@@ -552,6 +626,15 @@ function orange_auth_route(string $method, string $path): bool
     if ($method === 'GET' && $path === '/api/auth/admin/me') {
         $user = orange_auth_user(true);
         orange_json(200, ['id' => $user['id'], 'email' => $user['email'], 'role' => 'ADMIN']);
+    }
+    if ($method === 'GET' && $path === '/api/auth/admin/access') {
+        orange_json(200, orange_access_summary(orange_auth_user(true)));
+    }
+    if ($method === 'POST' && $path === '/api/auth/password/change') {
+        orange_change_password(orange_auth_user(), orange_body());
+    }
+    if ($method === 'POST' && $path === '/api/auth/elevate') {
+        orange_elevate_session(orange_auth_user(true), orange_body());
     }
     if ($method === 'POST' && $path === '/api/auth/password/forgot') {
         orange_forgot_password(orange_body());

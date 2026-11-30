@@ -21,6 +21,7 @@ const ORANGE_PERMISSIONS = [
     'customers.manage' => ['Criar, editar, bloquear e excluir clientes', 'Clientes'],
     'customers.export' => ['Exportar clientes (CSV)', 'Clientes'],
     'support.manage' => ['Atender chamados', 'Atendimento'],
+    'support.configure' => ['Configurar atendimento, bot e respostas rápidas', 'Atendimento'],
     'plans.manage' => ['Gerenciar planos', 'Catálogo'],
     'broadcasts.send' => ['Enviar comunicados', 'Marketing'],
     'coupons.manage' => ['Gerenciar cupons', 'Marketing'],
@@ -36,17 +37,44 @@ const ORANGE_PERMISSIONS = [
 
 const ORANGE_DEFAULT_PERMISSIONS = [
     'MANAGER' => [
-        'dashboard.view', 'customers.view', 'customers.manage', 'customers.export', 'support.manage',
+        'dashboard.view', 'customers.view', 'customers.manage', 'customers.export', 'support.manage', 'support.configure',
         'plans.manage', 'broadcasts.send', 'coupons.manage', 'metrics.view', 'orders.manage',
         'products.manage', 'pickup.manage', 'emails.view', 'logs.view', 'audit.view',
     ],
     'STAFF' => ['dashboard.view', 'customers.view', 'support.manage', 'orders.manage'],
 ];
 
-/** Lista efetiva de permissões de uma conta da equipe (OWNER recebe todas). */
-function orange_staff_permissions(array $user): array
+/**
+ * Passos de segurança que faltam para a conta da equipe usar o painel:
+ *   "password" = ainda está com a senha provisória que o dono criou;
+ *   "mfa"      = o dono exigiu verificação em duas etapas e ela não foi ativada.
+ */
+function orange_staff_pending(array $user): array
 {
     if (($user['role'] ?? '') !== 'ADMIN') {
+        return [];
+    }
+    $pending = [];
+    if (!empty($user['mustChangePassword'])) {
+        $pending[] = 'password';
+    }
+    if (!empty($user['mfaRequired']) && empty($user['mfaEnabled'])) {
+        $pending[] = 'mfa';
+    }
+    return $pending;
+}
+
+/**
+ * Lista efetiva de permissões de uma conta da equipe (OWNER recebe todas).
+ * Com passo de segurança pendente, a conta não tem permissão nenhuma até concluir
+ * ($ignorePending = true só para mostrar a lista configurada na tela da equipe).
+ */
+function orange_staff_permissions(array $user, bool $ignorePending = false): array
+{
+    if (($user['role'] ?? '') !== 'ADMIN') {
+        return [];
+    }
+    if (!$ignorePending && orange_staff_pending($user) !== []) {
         return [];
     }
     $level = $user['adminLevel'] ?? null;
@@ -76,11 +104,60 @@ function orange_require_permission(string $permission): array
         throw new LogicException('Permissão desconhecida: ' . $permission);
     }
     $user = orange_auth_user(true);
+    orange_require_security_done($user);
     if (!orange_has_permission($user, $permission)) {
         orange_fail(403, 'Seu nível de acesso não permite esta ação. Peça ao dono da conta para liberar "'
             . ORANGE_PERMISSIONS[$permission][0] . '".');
     }
     return $user;
+}
+
+function orange_require_security_done(array $user): void
+{
+    $pending = orange_staff_pending($user);
+    if (in_array('password', $pending, true)) {
+        orange_fail(403, 'Troque a senha provisória antes de usar o painel.', 'password_change');
+    }
+    if (in_array('mfa', $pending, true)) {
+        orange_fail(403, 'O dono da conta exige a verificação em duas etapas. Ative em "Meu acesso" para continuar.', 'mfa_required');
+    }
+}
+
+/** Ações sensíveis (mexer na equipe) pedem a senha de novo; vale por ORANGE_ELEVATION_MINUTES. */
+const ORANGE_ELEVATION_MINUTES = 10;
+
+function orange_require_elevated(array $user): void
+{
+    if (empty($user['elevated'])) {
+        orange_fail(403, 'Confirme sua senha para mexer na equipe.', 'reauth');
+    }
+}
+
+/** Resumo do acesso da própria conta: o que pode, o que não pode e o que falta. */
+function orange_access_summary(array $user): array
+{
+    $allowed = orange_staff_permissions($user, true);
+    $items = [];
+    foreach (ORANGE_PERMISSIONS as $key => [$label, $group]) {
+        $items[] = ['key' => $key, 'label' => $label, 'group' => $group, 'allowed' => in_array($key, $allowed, true)];
+    }
+    $creator = null;
+    if (!empty($user['createdBy'])) {
+        $statement = orange_db()->prepare('SELECT name, email FROM users WHERE id = ? LIMIT 1');
+        $statement->execute([$user['createdBy']]);
+        $creator = $statement->fetch() ?: null;
+    }
+    return [
+        'level' => ($user['adminLevel'] ?? null) ?: 'OWNER',
+        'isOwner' => orange_is_owner($user),
+        'permissions' => $items,
+        'pending' => orange_staff_pending($user),
+        'mfaEnabled' => (bool) ($user['mfaEnabled'] ?? false),
+        'mfaRequired' => (bool) ($user['mfaRequired'] ?? false),
+        'createdBy' => $creator,
+        'createdAt' => orange_iso_date($user['createdAt'] ?? null),
+        'lastLoginAt' => orange_iso_date($user['lastLoginAt'] ?? null),
+    ];
 }
 
 /** Normaliza uma lista vinda do painel: só chaves conhecidas, sem repetição. */

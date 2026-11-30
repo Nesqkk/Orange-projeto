@@ -20,6 +20,7 @@ import { AdminApiErrors } from "@/components/admin-api-errors";
 import { AdminPickup } from "@/components/admin-pickup";
 import { AdminAudit } from "@/components/admin-audit";
 import { AdminProducts } from "@/components/admin-products";
+import { AdminMyAccess } from "@/components/admin-my-access";
 import { apiFetch } from "@/lib/api";
 
 interface Plan {
@@ -41,7 +42,7 @@ interface OverviewData {
   recentCustomers: { id: string; name: string | null; email: string; createdAt: string; emailVerified: boolean }[];
 }
 
-interface AdminDashboardProps { adminEmail: string; mfaEnabled: boolean; adminLevel?: string; permissions?: string[] }
+interface AdminDashboardProps { adminId?: string; adminName?: string | null; adminEmail: string; mfaEnabled: boolean; adminLevel?: string; permissions?: string[]; securityPending?: string[] }
 
 const statusLabels: Record<TicketStatus, string> = { OPEN: "Abertos", IN_PROGRESS: "Em atendimento", RESOLVED: "Resolvidos", CLOSED: "Encerrados" };
 const statusSingular: Record<TicketStatus, string> = { OPEN: "Aberto", IN_PROGRESS: "Em atendimento", RESOLVED: "Resolvido", CLOSED: "Encerrado" };
@@ -90,7 +91,7 @@ async function responseJson<T>(response: Response): Promise<T> {
 
 const viewContent: Record<DashboardView, { kicker: string; title: ReactNode; plain: string; description: string }> = {
   overview: { kicker: "Central de operações", title: <>Bom ver você <span>de novo.</span></>, plain: "Visão geral", description: "Clientes, atendimento e planos da Orange em tempo real." },
-  support: { kicker: "Atendimento", title: <>Fila de <span>atendimento.</span></>, plain: "Atendimento", description: "Responda os clientes e acompanhe cada solicitação até o fim." },
+  support: { kicker: "Atendimento", title: <>Fila de <span>atendimento.</span></>, plain: "Atendimento", description: "Conversas ao vivo com os clientes, o bot de atendimento e as configurações do suporte." },
   customers: { kicker: "Relacionamento", title: <>Quem bebe <span>Orange.</span></>, plain: "Clientes", description: "Consulte, filtre e atualize os cadastros." },
   plans: { kicker: "Catálogo", title: <>Planos <span>e assinaturas.</span></>, plain: "Planos", description: "Crie, edite, pause ou remova os planos oferecidos." },
   broadcasts: { kicker: "Comunicados", title: <>Fale com <span>todo mundo.</span></>, plain: "Comunicados", description: "Escreva um e-mail, escolha categoria e layout e envie para todos os clientes." },
@@ -106,11 +107,15 @@ const viewContent: Record<DashboardView, { kicker: string; title: ReactNode; pla
   pickup: { kicker: "Operação", title: <>Pontos <span>de retirada.</span></>, plain: "Pontos de retirada", description: "Locais, horários e máquinas onde o cliente pega a Orange." },
   products: { kicker: "Vendas", title: <>Kit <span>Founders.</span></>, plain: "Kit Founders", description: "Preço, parcelas, foto e se está à venda na página da pré-venda." },
   audit: { kicker: "Sistema", title: <>Registro <span>de ações.</span></>, plain: "Auditoria", description: "Quem fez o quê no painel, e quando." },
+  access: { kicker: "Sua conta", title: <>Meu <span>acesso.</span></>, plain: "Meu acesso", description: "Seu nível, o que você pode e o que não pode fazer no painel." },
 };
 
-export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions }: AdminDashboardProps) {
+export function AdminDashboard({ adminId, adminName, adminEmail, mfaEnabled, adminLevel, permissions, securityPending = [] }: AdminDashboardProps) {
   const router = useRouter();
-  const [activeView, setActiveView] = useState<DashboardView>("overview");
+  // Conta com senha provisória ou MFA obrigatório pendente só abre "Meu acesso" até terminar.
+  const locked = securityPending.length > 0;
+  const canSeeOverview = !locked && (!permissions || permissions.includes("dashboard.view"));
+  const [activeView, setActiveView] = useState<DashboardView>(canSeeOverview ? "overview" : "access");
   const [darkMode, setDarkMode] = useState(true);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -123,6 +128,7 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+  const [liveWaiting, setLiveWaiting] = useState<number | null>(null);
   const [noticeError, setNoticeError] = useState(false);
   const heading = viewContent[activeView];
 
@@ -155,10 +161,11 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
     }
   }, [showNotice]);
 
-  useEffect(() => { void loadOverview(); }, [loadOverview]);
+  useEffect(() => { if (canSeeOverview) void loadOverview(); else setOverviewLoading(false); }, [loadOverview, canSeeOverview]);
 
   useEffect(() => {
     let active = true;
+    if (locked || (permissions && !permissions.includes("plans.manage"))) { setPlansLoading(false); return; }
     apiFetch("/api/admin/plans", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error(await apiError(response));
@@ -170,12 +177,13 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
       })
       .finally(() => { if (active) setPlansLoading(false); });
     return () => { active = false; };
-  }, [showNotice]);
+  }, [showNotice, locked, permissions]);
 
   function navigate(view: DashboardView) {
+    if (locked && view !== "access" && view !== "security") view = "access";
     setActiveView(view);
     setNotice("");
-    if (view === "overview") void loadOverview();
+    if (view === "overview" && canSeeOverview) void loadOverview();
     window.scrollTo({ top: 0 });
   }
 
@@ -277,7 +285,8 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
     showNotice("A conexão está preparada na interface. Nenhum dado foi enviado ou salvo.");
   }
 
-  const pending = overview ? overview.tickets.OPEN + overview.tickets.IN_PROGRESS : 0;
+  // Com o Atendimento aberto, o número vem ao vivo da fila; fora dele, do resumo.
+  const pending = liveWaiting ?? (overview ? overview.tickets.awaitingReply : 0);
 
   return (
     <div className={`app-shell ${darkMode ? "theme-dark" : "theme-light"}`}>
@@ -305,13 +314,13 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
           {notice && <div className={`notice-bar ${noticeError ? "operation-error" : ""}`} role={noticeError ? "alert" : "status"}>{noticeError ? <CircleHelp size={16} /> : <Check size={16} />}<span>{notice}</span><button type="button" className="icon-button" aria-label="Fechar aviso" onClick={() => showNotice("")}><X size={16} /></button></div>}
           {activeView === "overview" && <Overview data={overview} loading={overviewLoading} onNavigate={navigate} mfaEnabled={mfaEnabled} />}
           {activeView === "machines" && <Machines onOpenSlot={openConnection} />}
-          {activeView === "support" && <AdminSupport />}
+          {activeView === "support" && <AdminSupport adminId={adminId} adminName={adminName} permissions={permissions} onWaitingChange={setLiveWaiting} />}
           {activeView === "security" && <AdminMfaSettings initiallyEnabled={mfaEnabled} />}
           {activeView === "plans" && <Plans plans={plans} loading={plansLoading} onCreate={() => openPlanModal()} onEdit={openPlanModal} onToggle={togglePlan} onRemove={setRemovingPlan} />}
           {activeView === "customers" && <AdminCustomers />}
           {activeView === "broadcasts" && <AdminBroadcasts />}
           {activeView === "connection" && <Connection onConnect={openConnection} />}
-          {activeView === "team" && <AdminTeam adminEmail={adminEmail} adminLevel={adminLevel} />}
+          {activeView === "team" && <AdminTeam adminEmail={adminEmail} adminLevel={adminLevel} mfaEnabled={mfaEnabled} />}
           {activeView === "coupons" && <AdminCoupons />}
           {activeView === "orders" && <AdminOrders />}
           {activeView === "metrics" && <AdminMetrics />}
@@ -320,6 +329,7 @@ export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions
           {activeView === "pickup" && <AdminPickup />}
           {activeView === "audit" && <AdminAudit />}
           {activeView === "products" && <AdminProducts />}
+          {activeView === "access" && <AdminMyAccess onSecurityDone={() => window.location.reload()} />}
           <footer className="page-footer"><span>ORANGE <i>·</i> PAINEL ADMINISTRATIVO</span><span>O LADO MAIS VIVO DA SUA ROTINA <span className="footer-dot" /></span></footer>
         </div>
       </main>

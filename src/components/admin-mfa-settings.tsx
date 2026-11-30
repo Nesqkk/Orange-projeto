@@ -11,7 +11,7 @@ async function message(response: Response) {
   return Array.isArray(payload?.message) ? payload.message[0] : payload?.message ?? "Não foi possível concluir a solicitação.";
 }
 
-export function AdminMfaSettings({ initiallyEnabled }: { initiallyEnabled: boolean }) {
+export function AdminMfaSettings({ initiallyEnabled, onChange }: { initiallyEnabled: boolean; onChange?: (enabled: boolean) => void }) {
   const [enabled, setEnabled] = useState(initiallyEnabled);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [code, setCode] = useState("");
@@ -36,7 +36,7 @@ export function AdminMfaSettings({ initiallyEnabled }: { initiallyEnabled: boole
       const response = await apiFetch("/api/auth/mfa/enable", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
       if (!response.ok) throw new Error(await message(response));
       const result = await response.json() as { enabled: boolean; backupCodes: string[] };
-      setEnabled(result.enabled); setBackupCodes(result.backupCodes); setSetup(null); setCode(""); setNotice("MFA ativado. Guarde seus códigos de recuperação.");
+      setEnabled(result.enabled); onChange?.(result.enabled); setBackupCodes(result.backupCodes); setSetup(null); setCode(""); setNotice("MFA ativado. Guarde seus códigos de recuperação.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Não foi possível ativar o MFA."); }
     finally { setBusy(false); }
   }
@@ -46,7 +46,7 @@ export function AdminMfaSettings({ initiallyEnabled }: { initiallyEnabled: boole
     try {
       const response = await apiFetch("/api/auth/mfa/disable", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
       if (!response.ok) throw new Error(await message(response));
-      setEnabled(false); setCode(""); setBackupCodes([]); setNotice("MFA desativado.");
+      setEnabled(false); onChange?.(false); setCode(""); setBackupCodes([]); setNotice("MFA desativado.");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Não foi possível desativar o MFA."); }
     finally { setBusy(false); }
   }

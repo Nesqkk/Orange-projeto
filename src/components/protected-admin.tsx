@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { AdminDashboard } from "@/components/admin-dashboard";
 import { apiFetch } from "@/lib/api";
 
-type Admin = { email: string; role: string; mfaEnabled: boolean };
+type Admin = { id: string; email: string; name: string | null; role: string; mfaEnabled: boolean; adminLevel?: string; permissions?: string[]; securityPending?: string[] };
 
 export function ProtectedAdmin() {
   const router = useRouter();
@@ -37,5 +37,5 @@ export function ProtectedAdmin() {
 
   if (error) return <p role="alert">{error}</p>;
   if (!admin) return <main aria-busy="true" />;
-  return <AdminDashboard adminEmail={admin.email} mfaEnabled={admin.mfaEnabled} />;
+  return <AdminDashboard adminId={admin.id} adminName={admin.name} adminEmail={admin.email} mfaEnabled={admin.mfaEnabled} adminLevel={admin.adminLevel} permissions={admin.permissions} securityPending={admin.securityPending} />;
 }

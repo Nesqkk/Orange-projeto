@@ -1,74 +1,74 @@
-# Deploy Orange na Hostinger
+# Deploy da Orange na Hostinger
 
-O monorepo tem duas aplicações Node independentes em `frontend/` e `backend/`. A Hostinger publica cada pasta como um website Node separado; portanto, o frontend e a API precisam de dois websites/apps no painel.
+São dois sites na hospedagem compartilhada, **sem Node.js em produção**:
 
-## Banco de produção
+| Site | O que vai | Origem |
+|---|---|---|
+| `api-app.bebaorange.com` | API em PHP 8.3 | pasta `backend-php/` + pasta `email/` (imagens dos e-mails) |
+| `app.bebaorange.com` | site estático | pasta `out/`, gerada por `npm run build` |
 
-O plano Unlimited é Web Hosting gerenciado: use o MariaDB/MySQL incluído no hPanel. O schema do Prisma está configurado com o conector `mysql`, compatível com MariaDB.
+> [!CAUTION]
+> As pastas `backend/` (NestJS + Prisma) e `frontend/` do repositório são do **backend antigo** e não vão mais para a produção.
+> O banco dele (`u734493256_D0vHv`) aparece ligado ao domínio da API no hPanel, mas **a API usa `u734493256_orangeofc`**
+> (confira sempre o `DB_NAME` no `orange-config.php`, que fica acima do `public_html`).
 
-No hPanel, abra **Websites → Manage site → Databases → Management**, crie um banco e usuário e guarde o nome completo, usuário completo e senha. Configure `DATABASE_URL` no app da API com o formato:
+## Ordem de um deploy
 
-```text
-mysql://USUARIO:SENHA@127.0.0.1:3306/BANCO
-```
+1. **Checagens locais**
+   ```powershell
+   npx tsc --noEmit
+   npm run build
+   php backend-php/tests/self-test.php
+   Get-ChildItem backend-php -Filter *.php -Recurse | ForEach-Object { php -l $_.FullName }
+   ```
+   No Windows, se o PHP local não carregar as extensões, rode o teste com
+   `php -d extension_dir="<pasta do php>\ext" -d extension=openssl -d extension=mbstring backend-php/tests/self-test.php`.
 
-Use os nomes com prefixo exibidos no hPanel. Codifique caracteres especiais da senha em formato URL. A Hostinger exige `127.0.0.1` (não `localhost`) para conexão local de Node.js.
+2. **Backup do banco** no phpMyAdmin (`u734493256_orangeofc` → Exportar).
 
-## 1. Publique a API
+3. **Migrations novas**, no mesmo banco, **antes** de publicar a API. O código novo lê as colunas novas em toda sessão: sem elas, o login cai.
+   - Rode na ordem do nome do arquivo (`backend-php/migrations/`), só as que ainda não rodaram.
+   - Importe o arquivo inteiro ou cole tudo na aba **SQL**. Os arquivos usam `IF NOT EXISTS`/`INSERT IGNORE` e podem rodar de novo sem estragar nada.
+   - Se a importação parar no meio, rode de novo o arquivo inteiro.
 
-No deploy Node.js via GitHub, selecione a pasta `backend`.
+4. **Pacote da API**, montado em `.deploy/api/` (fora do Git, em `.git/info/exclude`; o deploy da Hostinger recusa pastas em `AppData`):
+   ```powershell
+   Remove-Item -Recurse -Force .deploy\api -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Force .deploy\api | Out-Null
+   git archive HEAD backend-php | tar -x -C .deploy\api --strip-components=1
+   ```
+   Copie para `.deploy\api\email\` as imagens `poster-boas-vindas.jpg` e `gomo-acenando.png`
+   (estão no deploy anterior ou em `https://api-app.bebaorange.com/email/`). O deploy **substitui o site inteiro**: sem essa pasta, os e-mails ficam sem imagem.
+   `git archive HEAD` publica só o que tem commit: alteração sem commit não vai.
 
-```text
-Node.js: 24.x
-Build: npm ci --include=dev && npm run build
-Output directory: dist
-Entry file: start.js
-```
+5. **Publicar a API** (`.deploy/api` em `api-app.bebaorange.com`) e conferir:
+   - `GET https://api-app.bebaorange.com/api/health` → `{"status":"ok","database":"connected"}`
+   - `GET /api/auth/me` com cookie `orange_session` falso → `401`. Se vier `DB42S22`, falta coluna (migration não rodou nesse banco).
+   - `GET /api/support/info` → `200` com `botName`. `DB42S02` = falta tabela.
 
-Ao enviar a API por diretório local, gere o build antes de empacotar e inclua `backend/dist/start.js` no material enviado. O validador do Hostinger exige que o arquivo de entrada já exista no pacote; a build do servidor o recompila. Se estiver usando Git, inclua o artefato `dist` ou ajuste a publicação para enviar esse arquivo.
+6. **Publicar o site**: conteúdo de `out/` em `app.bebaorange.com`. Conferir `/`, `/login`, `/central-de-operacoes` e `/admin`.
 
-Configure as variáveis no painel da Hostinger antes do deploy:
+## Configuração privada da API
 
-```text
-NODE_ENV=production
-FRONTEND_URL=https://SEU-DOMINIO
-SMTP_HOST=smtp.hostinger.com
-SMTP_PORT=465
-SMTP_USER=caixa-de-email-do-dominio
-SMTP_PASSWORD=senha-da-caixa-de-email
-SMTP_FROM=Orange <caixa-de-email-do-dominio>
-MFA_ENCRYPTION_KEY=chave-estavel-de-32-bytes-em-hex-ou-base64
-GOOGLE_CLIENT_ID=client-id-do-google
-GOOGLE_CLIENT_SECRET=client-secret-do-google
-APPLE_CLIENT_ID=service-id-da-apple
-APPLE_TEAM_ID=team-id-da-apple
-APPLE_KEY_ID=key-id-da-apple
-APPLE_PRIVATE_KEY=conteudo-da-chave-p8-com-quebras-como-\n
-DATABASE_URL=mysql://USUARIO:SENHA@127.0.0.1:3306/BANCO
-SEED_ADMIN_USERS='[{"email":"EMAIL-ADMIN","password":"SENHA-UNICA-DE-16-OU-MAIS-CARACTERES"}]'
-TRUST_PROXY_HOPS=1
-```
+`orange-config.php` fica **acima** do `public_html` (nunca no repositório). Modelo em `backend-php/config.example.php`.
+Não troque a senha do banco no hPanel sem atualizar `DB_PASSWORD` nesse arquivo: a API cai com `DB1045`.
 
-Na primeira inicialização, `start:prod` aplica a migração e cria um administrador para cada item de `SEED_ADMIN_USERS`. Guarde o JSON no cofre de variáveis da Hostinger; não coloque credenciais em arquivos rastreados pelo Git. O seed não altera a senha de uma conta que já existe. As variáveis antigas `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD` continuam aceitas para uma única conta.
+## Migrations até agora
 
-`MFA_ENCRYPTION_KEY` pode ser uma chave estável de 32 bytes em hexadecimal ou Base64. Se não for definida, a API deriva a chave de `DATABASE_URL`; mantenha a URL estável enquanto houver contas com MFA ativado. As variáveis SMTP são necessárias para o envio efetivo dos links de recuperação.
+| Arquivo | O que faz |
+|---|---|
+| `2026-11-28-00` | só para banco criado pelo backend antigo (o arquivo explica como conferir) |
+| `2026-11-28-01` | níveis da equipe, permissões e auditoria |
+| `2026-11-28-03` · `04` · `05` · `07` · `09` | cupons · origem dos cadastros · pedidos · histórico de e-mails · pontos de retirada |
+| `2026-11-29-10` | produtos e checkout do Kit Founders |
+| `2026-11-29-11` | atendimento ao vivo, bot, respostas rápidas e configurações do suporte |
+| `2026-11-29-12` | segurança da equipe (senha provisória, MFA obrigatório, confirmação de senha), protocolo e WhatsApp nos chamados |
 
-Para habilitar o Google, crie credenciais OAuth Web e cadastre `https://SEU-DOMINIO/api/auth/oauth/google/callback` como URI de redirecionamento autorizado. Para a Apple, configure um Service ID e cadastre `https://SEU-DOMINIO/api/auth/oauth/apple/callback` como Return URL. Use o domínio do frontend nos dois provedores; os caminhos `/api/*` são encaminhados pela aplicação Next para a API. A Apple recebe a chave `.p8` em `APPLE_PRIVATE_KEY`, com cada quebra de linha escrita como `\n`; a API gera o client secret assinado quando troca o código. Se as credenciais de um provedor estiverem ausentes, o botão correspondente fica oculto.
+Uma instalação nova usa só o `schema.sql`, que já inclui todas.
 
-## 2. Publique o frontend
+## Depois de publicar o atendimento (11 e 12)
 
-Crie outro website Node.js para o mesmo repositório e selecione a pasta `frontend` como diretório da aplicação.
-
-```text
-Node.js: 24.x
-Build: npm ci --include=dev && npm run build
-Start: npm run start
-```
-
-Defina `BACKEND_URL=https://URL-PUBLICA-DA-API` antes do build do frontend. O Next encaminha `/api/*` para a API sob o mesmo domínio do site, mantendo o cookie de sessão no domínio do frontend. Ao publicar por diretório local, envie `frontend/`; ao publicar via Git, configure `frontend` como raiz da aplicação. Depois de publicar ambos, configure `FRONTEND_URL` na API com a origem exata do site e reinicie/republique os serviços conforme necessário.
-
-## 3. Acesse o painel
-
-Abra `/login` no domínio do frontend e use o e-mail e a senha de qualquer item de `SEED_ADMIN_USERS`. A rota `/admin` e as rotas CRUD de planos exigem uma sessão válida.
-
-Faturamento, equipamentos, atendimento, clientes, pagamentos e integrações ainda não estão conectados a sistemas operacionais.
+- O bot começa **desligado**: revise as respostas em Painel › Atendimento › Bot e ligue.
+- Contas da equipe que já existiam não foram obrigadas a nada. Para exigir as 2 etapas delas, use Equipe › Editar, ou no phpMyAdmin:
+  `UPDATE users SET mfaRequired = true WHERE role = 'ADMIN' AND adminLevel IN ('MANAGER', 'STAFF');`
+- Gerentes com permissões já salvas não ganham "Configurar atendimento" sozinhos: libere em Equipe.
