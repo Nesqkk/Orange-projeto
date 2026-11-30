@@ -451,10 +451,15 @@ function orange_support_sync(array $user, bool $forStaff): never
         if ($row && !$forStaff && $row['userId'] === $user['id'] && ($_GET['visible'] ?? '') === '1') {
             // Presença: com a conversa aberta e visível, a resposta da equipe não vira e-mail.
             // Grava no máximo a cada 8 s para não escrever no banco a cada sincronização.
-            $seen = orange_db()->prepare(
-                'UPDATE support_tickets SET customerSeenAt = ? WHERE id = ? AND (customerSeenAt IS NULL OR customerSeenAt < ?)',
-            );
-            $seen->execute([orange_now(), $row['id'], gmdate('Y-m-d H:i:s', time() - 8)]);
+            // Se a migration 2026-11-29-13 ainda não rodou, só perde o aviso por e-mail: o chat segue.
+            try {
+                $seen = orange_db()->prepare(
+                    'UPDATE support_tickets SET customerSeenAt = ? WHERE id = ? AND (customerSeenAt IS NULL OR customerSeenAt < ?)',
+                );
+                $seen->execute([orange_now(), $row['id'], gmdate('Y-m-d H:i:s', time() - 8)]);
+            } catch (PDOException $error) {
+                error_log('Orange support presence: ' . $error->getCode());
+            }
         }
         if ($row && ($forStaff || $row['userId'] === $user['id'])) {
             $typingAt = $forStaff ? $row['customerTypingAt'] : $row['staffTypingAt'];
