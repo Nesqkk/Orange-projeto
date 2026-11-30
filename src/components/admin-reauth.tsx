@@ -60,7 +60,7 @@ export function useReauth(mfaEnabled = false) {
     return confirmed ? apiFetch(path, init) : response;
   }
 
-  const dialog = open ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) close(false); }}>
+  const dialog = open ? <div className="modal-backdrop" style={{ zIndex: 120 }} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) close(false); }}>
     <section className="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="reauth-title" style={{ width: "min(440px, 100%)" }}>
       <div className="modal-heading"><div><p className="panel-kicker">CONFIRMAÇÃO DE SEGURANÇA</p><h2 id="reauth-title">Confirme que é você</h2></div><button className="icon-button" type="button" aria-label="Fechar" onClick={() => close(false)} disabled={busy}><X size={19} /></button></div>
       <p className="modal-copy">Mexer em contas da equipe pede sua senha de novo. Depois de confirmar, você fica liberado por 10 minutos.</p>

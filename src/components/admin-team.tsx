@@ -236,7 +236,6 @@ export function AdminTeam({ adminEmail, mfaEnabled = false }: { adminEmail: stri
   const staff = listing?.staff ?? [];
 
   return <>
-    {reauth.dialog}
     <section className="customer-tools">
       <p className="section-intro">{canManage
         ? "Crie contas para a equipe e escolha o que cada pessoa pode fazer no painel."
@@ -347,5 +346,7 @@ export function AdminTeam({ adminEmail, mfaEnabled = false }: { adminEmail: stri
         </div>
       </section>
     </div>}
+    {/* Por último e numa camada acima: a confirmação de senha abre por cima da janela de criar/editar. */}
+    {reauth.dialog}
   </>;
 }
