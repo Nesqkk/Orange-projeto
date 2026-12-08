@@ -34,21 +34,6 @@ const PADRAO = {
   aoMudarModo: null,         // callback(modo) quando a troca de modo começa
 };
 
-// Baixa o modelo. URL terminada em .gz = o .glb comprimido com gzip (o CDN não comprime .glb e ele vai pela metade):
-// descomprime aqui com DecompressionStream. Navegador sem ele baixa o .glb cru (a mesma URL sem o .gz).
-// Se o servidor já mandou o .gz com Content-Encoding (o navegador descomprime sozinho), os bytes já chegam como glTF:
-// só descomprime quando eles começam com a assinatura do gzip (1f 8b).
-async function baixarGlb(url, init) {
-  const gz = /\.gz$/i.test(url);
-  const alvo = gz && typeof DecompressionStream !== 'function' ? url.replace(/\.gz$/i, '') : url;
-  const r = await fetch(alvo, init);
-  if (!r.ok) throw new Error(`GLB ${alvo}: HTTP ${r.status}`);
-  const bytes = await r.arrayBuffer();
-  const ini = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
-  if (ini[0] !== 0x1f || ini[1] !== 0x8b) return bytes;
-  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-
 // tempos da entrada (s)
 const T = { jatoIni: 0.35, encherIni: 0.55, encherFim: 3.1, tampaIni: 3.35, tampaPouso: 3.8, tampaFim: 4.65 };
 const ALVO_CAMERA = new THREE.Vector3(0, 0.082, 0);
@@ -65,9 +50,7 @@ const EIXO_Y = new THREE.Vector3(0, 1, 0);
 // vitrine
 const ALTURA_PET = 0.187;    // altura da PET (m): o quadro do vidro é o da PET em escala, para as duas parecerem do mesmo tamanho
 const VAO = 0.035;           // entre os corpos, no modo 'ambas'
-const FRENTE = 0.08;
-const V_AMBAS = 0.13;        // rad (~7,5°): nas duas, cada uma inclinada para o seu lado (PET à esquerda, vidro à direita), em V
-const ZOOM = 0.04;           // nas duas: mouse perto ou toque traz a garrafa um pouco para a frente (a câmera não recua)         // no modo 'ambas', a garrafa pega vem para a frente: gira solta sem esbarrar na vizinha
+const FRENTE = 0.08;         // no modo 'ambas', a garrafa pega vem para a frente: gira solta sem esbarrar na vizinha
 const TROCA = 0.9;           // s da troca de modo
 const ATRASO_VIDRO = 0.35;   // s: nas duas juntas, o vidro começa a encher depois da PET
 // sobra de cada lado no quadro da PET, na tela mais estreita antes de a câmera recuar (0,62)
@@ -146,7 +129,7 @@ const TIPOS = {
     rotulo: 'Garrafa de vidro de suco de laranja Orange, com tampa de inox. Arraste em qualquer direção ou use as setas para girar; Home devolve a garrafa ao lugar.',
     T: { jatoIni: 0.35, encherIni: 0.55, encherFim: 3.4, tampaIni: 3.65, tampaPouso: 4.1, tampaFim: 5.3 },
     pose: POSE, defasagem: 2.2, freqBalanco: 0.071,   // fase e ritmo próprios: as duas não balançam juntas
-    altura: 0.225,   // a do GLB (enquadra as duas antes de o modelo chegar, sem pulo quando ele chega)
+    altura: 0.228,
     esticaSombra: 2.2,
     medidas(g) {
       const x = g.extras;
@@ -267,9 +250,6 @@ export function iniciarVitrine(canvas, opcoes = {}) {
   }
   const pode = (m) => MODOS[m] && MODOS[m].every((id) => G[id]);
   let modo = pode(cfg.mostrar) ? cfg.mostrar : (lista[0]?.id ?? 'pet');
-  // Nas duas, a página não espera os dois modelos: a PET aparece assim que fica pronta e o vidro entra quando chegar
-  // (no celular, esperar os dois atrasava a primeira garrafa em segundos).
-  const primeiras = (m) => (m === 'ambas' ? MODOS[m].slice(0, 1) : MODOS[m]);
 
   function novaGarrafa(id, op) {
     const tipo = TIPOS[id];
@@ -279,6 +259,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
         uN: { value: new THREE.Vector3(0, 1, 0) }, uP0: { value: new THREE.Vector3(0, -1, 0) },
         uT1: { value: new THREE.Vector3(1, 0, 0) }, uT2: { value: new THREE.Vector3(0, 0, 1) },
         uSpin: { value: 0 }, uRipple: { value: 0 }, uTime: uTempo, uFoam: { value: 0 },
+        uOnda: { value: new THREE.Vector2() }, uFilme: { value: 0 }, uFluxo: { value: new THREE.Vector3() }, uGiro: { value: 0 }, uBolhas: { value: 0 },
         uBottleInv: { value: new THREE.Matrix4() }, uOrvalho: { value: 0 }, uNivelGotas: { value: PADRAO.nivel },
         uNLoc: { value: new THREE.Vector3(0, 1, 0) }, uP0Loc: { value: new THREE.Vector3() },
         uPerfil: { value: Array.from({ length: 48 }, () => new THREE.Vector2(0.03, 5)) }, uPerfilY: { value: new THREE.Vector2(0, 0.18) },
@@ -287,18 +268,17 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       // movimento livre: orientação e velocidade angular (rad/s, no mundo), altura no ar e avanço para a frente
       st: {
         q: new THREE.Quaternion(), w: new THREE.Vector3(),
-        alt: 0, altVel: 0, frente: 0, frenteVel: 0, zoom: 0, pertoAte: 0, noAr: false, pousando: false, fase: 0,
+        alt: 0, altVel: 0, frente: 0, frenteVel: 0, noAr: false, pousando: false, fase: 0,
         arrastando: false, pendente: null, ultimoX: 0, ultimoY: 0, ultimoMov: 0,
         ultimaInteracao: -1e9, interativa: false, avisou: false,
       },
       liq: {
         n: new THREE.Vector3(0, 1, 0), nv: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3(),
         spin: 0, ripple: 0, prim: true, wyAnt: 0, energia: 0, espuma: 0,
+        onda: new THREE.Vector2(), ondaV: new THREE.Vector2(), pico: 0, filme: 0, fluxo: new THREE.Vector3(), giro: 0, bolhas: 0,
       },
       pose: { uy: 1, lado: 0, baixo: 0 },
       altura: tipo.altura, centro: tipo.altura / 2, nivel: PADRAO.nivel, sens: 0.006, meiaLarguraAgora: 0.05,
-      // raio até a quina antes do modelo chegar (o GLB confirma em medidas()): nas duas, a PET já entra no lugar certo
-      raioQuina: id === 'pet' ? RAIO_QUINA : 0.0325,
       raiz: null, garrafa: null, tampa: null, sombra: null, jato: null, volume: null, caixa: null, extras: {},
       bytes: null, preparo: null, pronta: false, acordar: null,
       ativa: false, saindo: false, entrou: false, inicio: 0, x: 0, xIni: 0, xFim: 0,
@@ -321,15 +301,13 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       g.base = typeof f === 'string' ? THREE.LoaderUtils.extractUrlBase(f) : '';
       g.bytes = f instanceof ArrayBuffer ? Promise.resolve(f)
         : typeof f === 'function' ? Promise.resolve().then(f)
-        : baixarGlb(f, { signal: ac.signal, ...(g.urgente === false ? { priority: 'low' } : {}) });
+        : fetch(f, { signal: ac.signal, ...(g.urgente === false ? { priority: 'low' } : {}) })
+          .then((r) => { if (!r.ok) throw new Error(`GLB ${f}: HTTP ${r.status}`); return r.arrayBuffer(); });
       g.bytes.catch(() => {});   // o erro é tratado por quem esperar os bytes
     }
     return g.bytes;
   }
-  // nas duas, o vidro só começa a baixar quando a PET terminar: com a banda toda, a PET aparece antes
-  // (pedir os dois juntos com prioridade diferente não adiantava: o servidor entregava os dois em paralelo)
-  for (const id of primeiras(modo)) if (G[id]) obterBytes(G[id]);
-  if (modo === 'ambas') { const depois = () => { if (!destruido) obterBytes(G.vidro); }; G.pet.bytes.then(depois, depois); }
+  for (const id of MODOS[modo]) if (G[id]) obterBytes(G[id]);
 
   // monta e compila a garrafa; devagar = em segundo plano, um passo por vez no tempo ocioso
   function preparar(g, devagar = false) {
@@ -455,7 +433,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     if (!renderer) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));   // sempre a resolução máxima (até 2x)
+    renderer.setPixelRatio(razaoPixels(w, h));   // resolução máxima (até 2x), com teto de pixels para TV 4K
     renderer.setSize(w, h, false);
     largura = w; altura = h;
     sujo = true;   // trocar o tamanho do buffer apaga o canvas
@@ -544,13 +522,10 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     g.raiz.visible = g.sombra.visible = sim;
     if (!sim) { g.jato.visible = false; repousar(g); }
   }
-  const poseDe = (g) => g.tipo.pose;
-  const qInclina = new THREE.Quaternion(), EIXO_Z = new THREE.Vector3(0, 0, 1);
-  let perto = null;   // garrafa sob o mouse, nas duas
   function repousar(g) {   // em pé na pose de vitrine, parada no piso; o suco recomeça sem herdar o salto de posição
     const st = g.st;
-    st.q.setFromAxisAngle(EIXO_Y, poseDe(g)); st.w.set(0, 0, 0);
-    Object.assign(st, { alt: 0, altVel: 0, frente: 0, frenteVel: 0, zoom: 0, pertoAte: 0, noAr: false, pousando: false, arrastando: false, pendente: null, fase: 0, ultimaInteracao: -1e9 });
+    st.q.setFromAxisAngle(EIXO_Y, g.tipo.pose); st.w.set(0, 0, 0);
+    Object.assign(st, { alt: 0, altVel: 0, frente: 0, frenteVel: 0, noAr: false, pousando: false, arrastando: false, pendente: null, fase: 0, ultimaInteracao: -1e9 });
     g.liq.prim = true;
   }
 
@@ -619,7 +594,6 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     if (e.button > 0) return;
     const g = escolher(e.clientX, e.clientY);
     if (!g?.st.interativa) return;
-    g.st.pertoAte = agoraMs() + 1500;
     agarrada = g;
     if (e.pointerType === 'mouse') comecar(e);
     else g.st.pendente = { x: e.clientX, y: e.clientY };
@@ -645,8 +619,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       cam.alvoAz = -hx * 0.05; cam.alvoEl = hy * 0.02;
       // nas duas: a mão aberta só sobre uma garrafa
       if (modo === 'ambas' && e.target === canvas) {
-        perto = escolher(e.clientX, e.clientY);
-        const s = !!perto;
+        const s = !!escolher(e.clientX, e.clientY);
         if (s !== sobre) { sobre = s; canvas.style.cursor = s ? 'grab' : ''; }
       } else if (!sobre) { sobre = true; canvas.style.cursor = 'grab'; }
     }
@@ -673,7 +646,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     st.w.lerp(wInst, 0.5);      // só a estimativa da velocidade para a inércia ao soltar
     st.ultimaInteracao = agora;
   }, sinal);
-  canvas.addEventListener('pointerleave', () => { perto = null; if (!agarrada?.st.arrastando) { cam.alvoAz = 0; cam.alvoEl = 0; } }, sinal);
+  canvas.addEventListener('pointerleave', () => { if (!agarrada?.st.arrastando) { cam.alvoAz = 0; cam.alvoEl = 0; } }, sinal);
   const camDir = new THREE.Vector3();
   function teclar(g, e) {
     const st = g?.st;
@@ -734,7 +707,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
   const cimaGarrafa = new THREE.Vector3(), qErro = new THREE.Quaternion(), torque = new THREE.Vector3();
   const wDt = new THREE.Vector3();
   function mover(g, dt, agora, pose) {
-    const st = g.st, POSE = poseDe(g), RAIO_QUINA = g.raioQuina, centro = g.centro;
+    const st = g.st, POSE = g.tipo.pose, RAIO_QUINA = g.raioQuina, centro = g.centro;
     const parado = (agora - st.ultimaInteracao) / 1000;
     cimaGarrafa.copy(EIXO_Y).applyQuaternion(st.q);
     if (st.arrastando) {
@@ -767,7 +740,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       if (ganho > 0) {
         if (!reduzir) st.fase += dt * 2 * Math.PI * g.tipo.freqBalanco * ganho;
         const giro = 2 * Math.atan2(st.q.y, st.q.w);
-        const alvo = POSE + (reduzir ? 0 : cfg.balanco * Math.sin(st.fase + g.tipo.defasagem));   // nas duas, balanço curto: o V não se desfaz
+        const alvo = POSE + (reduzir ? 0 : cfg.balanco * Math.sin(st.fase + g.tipo.defasagem));
         const d = Math.atan2(Math.sin(alvo - giro), Math.cos(alvo - giro));
         st.w.y += (d * 9 * ganho - st.w.y * 6) * dt;    // mola crítica (~1 s)
       } else st.w.y *= Math.exp(-dt * 2.6);
@@ -792,8 +765,6 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     const frenteAlvo = noAlto && modo === 'ambas' ? FRENTE : 0;
     st.frenteVel += ((frenteAlvo - st.frente) * kA - st.frenteVel * 2 * Math.sqrt(kA)) * dt;
     st.frente += st.frenteVel * dt;
-    const zoomAlvo = modo === 'ambas' && (perto === g || agora < st.pertoAte || st.arrastando) ? ZOOM : 0;
-    st.zoom += (zoomAlvo - st.zoom) * (1 - Math.exp(-dt * (reduzir ? 30 : 9)));
     pose.uy = cimaGarrafa.y; pose.lado = lado; pose.baixo = centro + st.alt - (centro * uy + RAIO_QUINA * lado);
   }
 
@@ -806,7 +777,10 @@ export function iniciarVitrine(canvas, opcoes = {}) {
   function simularLiquido(g, dt, fracao, agitacao) {
     const { st, liq, U, garrafa, raiz, volume } = g;
     P.copy(g.centroSuco); garrafa.localToWorld(P);
-    if (liq.prim) { liq.pos.copy(P); liq.vel.set(0, 0, 0); liq.n.set(0, 1, 0); liq.nv.set(0, 0, 0); liq.wyAnt = st.w.y; liq.prim = false; }
+    if (liq.prim) {
+      liq.pos.copy(P); liq.vel.set(0, 0, 0); liq.n.set(0, 1, 0); liq.nv.set(0, 0, 0); liq.wyAnt = st.w.y; liq.prim = false;
+      liq.onda.set(0, 0); liq.ondaV.set(0, 0); liq.pico = 0; liq.filme = 0; liq.bolhas = 0;
+    }
     Vn.copy(P).sub(liq.pos).divideScalar(Math.max(dt, 1e-4));
     Vn.lerp(liq.vel, 0.5);                            // suaviza o ruído de quadro a quadro
     A.copy(Vn).sub(liq.vel).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 8);
@@ -822,7 +796,8 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     liq.wyAnt = st.w.y;
     liq.nv.x += alfaY * 0.016 * dt * 60 * Math.max(0, liq.n.y);
     // 1º modo de um tanque de 6 cm: ~3,6 Hz, decai ~2/s; com espuma (logo depois de encher) amortece bem mais
-    const K = 515, C = 4 + 16 * Math.min(U.uFoam.value, 1);
+    // amortecimento ~0,15 do crítico: o suco assenta em 2 ou 3 balanços em vez de tremer como gelatina (antes ~0,09)
+    const K = 515, C = 7 + 16 * Math.min(U.uFoam.value, 1);
     F.copy(alvoN).sub(liq.n).multiplyScalar(K).addScaledVector(liq.nv, -C);
     liq.nv.addScaledVector(F, dt);
     liq.n.addScaledVector(liq.nv, dt).normalize();
@@ -852,6 +827,34 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     liq.espuma = Math.max(liq.espuma * Math.exp(-dt * 0.35), Math.min(0.35, Math.max(0, energia - 0.6) * 0.2));
     U.uSpin.value = 2.2 * liq.spin * liq.spin / (2 * 9.81);
     U.uRipple.value = liq.ripple;
+
+    // 2º modo (~5,8 Hz): a superfície não é um plano rígido; trancos fazem uma onda que cruza a garrafa e some rápido
+    const W2 = 36.5, C2 = 2 * 0.07 * W2, G2 = 0.0011;
+    liq.ondaV.x += (-A.x * G2 - W2 * W2 * liq.onda.x - C2 * liq.ondaV.x + alfaY * 0.00004) * dt;
+    liq.ondaV.y += (-A.z * G2 - W2 * W2 * liq.onda.y - C2 * liq.ondaV.y) * dt;
+    liq.onda.addScaledVector(liq.ondaV, dt);
+    if (liq.onda.length() > 0.004) liq.onda.setLength(0.004);
+    if (liq.onda.lengthSq() + liq.ondaV.lengthSq() * 1e-3 < 1e-14) { liq.onda.set(0, 0); liq.ondaV.set(0, 0); }
+    const t1 = U.uT1.value, t2 = U.uT2.value;
+    U.uOnda.value.set(liq.onda.x * t1.x + liq.onda.y * t1.z, liq.onda.x * t2.x + liq.onda.y * t2.z);
+
+    // película: onde o suco subiu na parede e voltou, fica uma camada fina que escorre (~4,5 mm/s)
+    const incl = Math.acos(THREE.MathUtils.clamp(nLoc.y, -1, 1));
+    const sobe = Math.min(0.03, Math.tan(Math.min(incl, 1.3)) * 0.026) + liq.onda.length() * 1.5 + (agitacao > 0 ? 0.004 : 0);
+    liq.pico = Math.max(liq.pico - dt * 0.0045, sobe);
+    liq.filme = Math.max(0, liq.pico - sobe);
+    if (liq.filme < 1e-4) liq.filme = 0;
+    U.uFilme.value = liq.filme;
+
+    // polpa em suspensão: só se move com o suco (parada, a imagem não muda e o quadro não é redesenhado)
+    liq.fluxo.x += liq.nv.x * dt * 0.004; liq.fluxo.z += liq.nv.z * dt * 0.004;
+    liq.fluxo.y += Math.min(energia, 3) * dt * 0.0012;
+    liq.giro += liq.spin * dt * 0.35;
+    U.uFluxo.value.copy(liq.fluxo); U.uGiro.value = liq.giro;
+    // bolhinhas sobem depois de encher ou sacudir
+    liq.bolhas = Math.max(liq.bolhas * Math.exp(-dt * 0.45), Math.min(1, Math.max(0, energia - 0.35) * 0.6), U.uFoam.value * 0.8);
+    if (liq.bolhas < 0.01) liq.bolhas = 0;
+    U.uBolhas.value = liq.bolhas;
   }
 
   // ---------- ritmo
@@ -898,7 +901,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     }
   }
   // imagem igual à anterior? (posições, câmera, nível e efeitos do suco; o tempo só conta se houver marola ou espuma)
-  const POR = 20, firma = new Float64Array(3 + POR * lista.length), firmaDesenhada = new Float64Array(firma.length).fill(NaN);
+  const POR = 26, firma = new Float64Array(3 + POR * lista.length), firmaDesenhada = new Float64Array(firma.length).fill(NaN);
   function mudou() {
     const f = firma, c = camera.position;
     f[0] = c.x; f[1] = c.y; f[2] = c.z;
@@ -911,7 +914,9 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       f[o + 7] = n.x; f[o + 8] = n.y; f[o + 9] = n.z; f[o + 10] = p.x; f[o + 11] = p.y; f[o + 12] = p.z;
       f[o + 13] = g.U.uSpin.value; f[o + 14] = g.U.uOrvalho.value; f[o + 15] = g.tampa.position.y; f[o + 16] = g.tampa.rotation.y;
       f[o + 17] = s.material.opacity; f[o + 18] = s.scale.x; f[o + 19] = s.scale.y;
-      vivo ||= g.jato.visible || g.U.uRipple.value > 2e-6 || g.U.uFoam.value > 0.002 || (g.tipo.quieto ? !g.tipo.quieto(g) : false);
+      f[o + 20] = g.U.uOnda.value.x; f[o + 21] = g.U.uOnda.value.y; f[o + 22] = g.U.uFilme.value;
+      f[o + 23] = g.U.uFluxo.value.y; f[o + 24] = g.U.uGiro.value; f[o + 25] = g.U.uFluxo.value.x + g.U.uFluxo.value.z;
+      vivo ||= g.jato.visible || g.U.uBolhas.value > 0.01 || g.U.uRipple.value > 2e-6 || g.U.uFoam.value > 0.002 || (g.tipo.quieto ? !g.tipo.quieto(g) : false);
     }
     for (let i = 0; i < f.length; i++) if (!(Math.abs(f[i] - firmaDesenhada[i]) <= 1e-6)) return true;   // (NaN conta como mudança)
     return vivo;
@@ -921,7 +926,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
   const quieta = (g) => {
     const st = g.st, U = g.U;
     return st.interativa && !st.arrastando && !st.noAr && !st.pousando && !g.jato.visible && U.uFoam.value < 0.002
-      && U.uRipple.value < 2e-6 && Math.abs(st.w.x) + Math.abs(st.w.z) < 1e-4 && Math.abs(st.w.y) < 0.25
+      && U.uRipple.value < 2e-6 && U.uBolhas.value < 0.01 && U.uFilme.value < 1e-4 && U.uOnda.value.lengthSq() < 1e-12 && Math.abs(st.w.x) + Math.abs(st.w.z) < 1e-4 && Math.abs(st.w.y) < 0.25
       && Math.abs(st.frenteVel) < 1e-4 && (!g.tipo.quieto || g.tipo.quieto(g));
   };
 
@@ -942,9 +947,6 @@ export function iniciarVitrine(canvas, opcoes = {}) {
 
   // ---------- laço
   let ultimo = agoraMs(), visivel = true, calmo = false, pulo = false, fundo = false;
-  // relógio da entrada parado enquanto nada é desenhado (aba em segundo plano, fora da tela, ainda carregando):
-  // assim a garrafa enche quando a pessoa de fato a vê, sem precisar do botão "Ver o enchimento de novo"
-  let pausaDesde = null;
   const boca = new THREE.Vector3(), eixoSombra = new THREE.Vector3(), camAnt = new THREE.Vector3();
   function passoGarrafa(g, dt, agora) {
     const { st, liq, U, tipo } = g, T = tipo.T;
@@ -972,23 +974,17 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     const pose = g.pose;
     if (!st.interativa) {
       // termina na pose de vitrine
-      st.q.setFromAxisAngle(EIXO_Y, poseDe(g) - 0.55 * (1 - easeInOut(clamp01(t / T.tampaFim))));
+      st.q.setFromAxisAngle(EIXO_Y, tipo.pose - 0.55 * (1 - easeInOut(clamp01(t / T.tampaFim))));
       st.w.set(0, 0, 0); st.alt = 0; st.altVel = 0; st.noAr = false; st.frente = 0; st.frenteVel = 0;
       pose.uy = 1; pose.lado = 0; pose.baixo = 0;
     } else mover(g, dt, agora, pose);
-    // nas duas, em V: inclinada para fora a partir da base (a quina de baixo segue no piso); pega, ela endireita
-    const incAlvo = modo === 'ambas' && !st.noAr && !g.saindo ? (g.id === 'pet' ? V_AMBAS : -V_AMBAS) : 0;
-    if (st.inclina === undefined) st.inclina = incAlvo;
-    st.inclina += (incAlvo - st.inclina) * (1 - Math.exp(-dt * (reduzir ? 30 : 6)));
-    const si = Math.sin(st.inclina), ci = Math.cos(st.inclina);
-    g.raiz.position.set(g.x - g.centro * si, g.centro * ci + g.meiaLargura * Math.abs(si) + st.alt, st.frente + st.zoom);
-    qInclina.setFromAxisAngle(EIXO_Z, st.inclina);
-    g.raiz.quaternion.copy(st.q).premultiply(qInclina);
+    g.raiz.position.set(g.x, g.centro + st.alt, st.frente);
+    g.raiz.quaternion.copy(st.q);
 
     // sombra de contato: estica com a garrafa deitada, abre e some quando ela sobe
     const sombra = g.sombra;
     const ax = eixoSombra.copy(EIXO_Y).applyQuaternion(st.q);
-    sombra.position.x = g.x; sombra.position.z = st.frente + st.zoom;
+    sombra.position.x = g.x; sombra.position.z = st.frente;
     sombra.rotation.set(-Math.PI / 2, 0, Math.atan2(-ax.z, ax.x));
     const abre = 1 + Math.max(pose.baixo, 0) * 14;
     sombra.scale.set((1 + pose.lado * tipo.esticaSombra) * abre * g.escalaSombra, abre * g.escalaSombra, 1);
@@ -1019,13 +1015,9 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     const desenhar = tique(ts);
     ritmo.desenhouAntes = false;
     if (!desenhar) return;
-    if (!visivel || !pronto) { ritmo.ultimoQuadro = 0; if (pronto && pausaDesde === null) pausaDesde = agoraMs(); return; }
+    if (!visivel || !pronto) { ritmo.ultimoQuadro = 0; return; }
     if (calmo && (pulo = !pulo)) { ritmo.pulou = true; return; }
     const agora = agoraMs();
-    if (pausaDesde !== null) {
-      const parado = agora - pausaDesde; pausaDesde = null;
-      for (const g of lista) if (g.entrou && (agora - g.inicio) / 1000 < g.tipo.T.tampaFim) g.inicio += parado;
-    }
     const dt = Math.min((agora - ultimo) / 1000, 1 / 30); ultimo = agora;
     uTempo.value = agora / 1000;
     const trocando = passoTroca(agora);
@@ -1085,7 +1077,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch (e) { falhar(e); return; }
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(razaoPixels(canvas.clientWidth, canvas.clientHeight));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = cfg.exposicao;
@@ -1125,18 +1117,9 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     roPosicao = new ResizeObserver(() => { medir(); medirFocos(); }); roPosicao.observe(canvas);
     if (pai) roPosicao.observe(pai);
     io = new IntersectionObserver(([e]) => { visivel = e.isIntersecting; }); io.observe(canvas);
-    // aba escondida: o navegador para os quadros sem passar pelo teste de visível, então marca a pausa aqui
-    document.addEventListener('visibilitychange', () => { if (document.hidden && pronto && pausaDesde === null) pausaDesde = agoraMs(); }, sinal);
     canvas.addEventListener('webglcontextrestored', () => { sujo = true; }, sinal);
     renderer.setAnimationLoop(quadroAnimado);
     prontoPromessa = arrancar();
-  }
-  function entrar(g, inicio) {
-    g.x = g.xIni = g.xFim = xDe(modo, g);
-    g.inicio = inicio;
-    if (!cfg.intro) g.inicio -= g.tipo.T.tampaFim * 1000 + 4000;
-    g.entrou = true;
-    exibir(g, true);
   }
   async function arrancar() {
     try {
@@ -1145,7 +1128,7 @@ export function iniciarVitrine(canvas, opcoes = {}) {
       if (pisoDuplo) renderer.compile(new THREE.Mesh(piso.geometry, pisoDuplo), camera, scene);
       const esperaPiso = piso ? renderer.compileAsync(piso, camera, scene) : null;
       let alvo;
-      do { alvo = modo; await Promise.all(primeiras(alvo).map((id) => preparar(G[id]))); } while (!destruido && alvo !== modo);
+      do { alvo = modo; await Promise.all(MODOS[alvo].map((id) => preparar(G[id]))); } while (!destruido && alvo !== modo);
       await esperaPiso;
     } catch (e) { if (!destruido) falhar(e); return; }
     if (destruido) return;
@@ -1155,28 +1138,17 @@ export function iniciarVitrine(canvas, opcoes = {}) {
     let atraso = 0;
     for (const g of lista) {
       if (!MODOS[modo].includes(g.id)) continue;
-      if (g.pronta) entrar(g, agora + atraso);
+      g.x = g.xIni = g.xFim = xDe(modo, g);
+      g.inicio = agora + atraso;
+      if (!cfg.intro) g.inicio -= g.tipo.T.tampaFim * 1000 + 4000;
       atraso += ATRASO_VIDRO * 1000;
+      g.entrou = true;
+      exibir(g, true);
     }
     if (piso) atualizarPiso();
     if (modo === 'ambas') criarFocos();
     ultimo = agoraMs();
     pronto = true; avisarCarregou = true; sujo = true;
-    pausaDesde = agora;   // a entrada conta a partir do 1º quadro realmente desenhado
-    // nas duas, a que ainda não chegou (o vidro) entra no lugar dela quando estiver pronta, enchendo como na entrada.
-    // Se o modo mudou nesse meio-tempo, a troca cuida dela. Se falhar, a PET continua sozinha (e tenta de novo ao escolher).
-    for (const g of lista) {
-      if (!MODOS[modo].includes(g.id) || g.pronta) continue;
-      g.urgente = true;
-      preparar(g).then(() => {
-        if (destruido || modo !== 'ambas' || troca.ativa || g.ativa) return;
-        quadroDe(modo, quadro); enquadrar();   // com as medidas reais do modelo
-        for (const o of lista) if (o.ativa) o.x = o.xIni = o.xFim = xDe(modo, o);
-        entrar(g, Math.max(agoraMs(), G.pet.inicio + ATRASO_VIDRO * 1000));
-        if (piso) atualizarPiso();
-        focosSujos = true; sujo = true;
-      }, (e) => { if (!destruido) console.warn(`garrafa-3d: a garrafa '${g.id}' não carregou`, e); });
-    }
     // os bytes da outra garrafa já vêm agora, sem pressa (só rede); montar e compilar fica para depois da entrada
     for (const g of lista) if (!g.bytes) { g.urgente ??= false; ocioso(() => { if (!destruido) obterBytes(g); }, 2000); }
   }
@@ -1229,6 +1201,15 @@ const suave = (taxa, dt) => 1 - Math.exp(-dt * taxa);
 // ---------- volume do suco
 // Amostras espalhadas por dentro do perfil interno (malha de pontos com sorteio dentro de cada célula). Para uma normal
 // qualquer, o nível é a altura que deixa a fração certa das amostras abaixo dela (k-ésimo menor, sem ordenar tudo).
+// TV 4K e monitores enormes: o canvas passa de 1000 px e a GPU da TV é fraca. Limita o total a ~6,5 milhões de pixels
+// (ex.: 1800 x 900 a 2x passa; 3840 x 2000 a 1x desce para ~0,9x, invisível a 3 m da tela). Celular e PC não mudam.
+const TETO_PIXELS = 6.5e6;
+function razaoPixels(w, h) {
+  const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+  if (!w || !h) return dpr;
+  return Math.max(0.75, Math.min(dpr, Math.sqrt(TETO_PIXELS / (w * h))));
+}
+
 function criarVolume(perfil, alvo = 5000) {
   const pts = perfil.map(([r, y]) => [r, y]);
   const rMax = Math.max(...pts.map((p) => p[0])), yMin = Math.min(...pts.map((p) => p[1])), yMax = Math.max(...pts.map((p) => p[1]));
@@ -1442,7 +1423,9 @@ function materialBordaPET(U, gotas, gargalo) {
 const GLSL_LIQ = /* glsl */`
 varying vec3 vWPos;
 uniform vec3 uN, uP0, uT1, uT2, uNLoc, uP0Loc;
-uniform float uSpin, uRipple, uTime, uFoam, uChaveD;
+uniform float uSpin, uRipple, uTime, uFoam, uChaveD, uFilme, uGiro, uBolhas;
+uniform vec2 uOnda;
+uniform vec3 uFluxo;
 uniform mat4 uBottleInv;
 uniform vec2 uPerfil[PERFIL_N];       // (raio, expoente) do volume interno por altura
 uniform vec2 uPerfilY;                // altura da primeira e da última amostra
@@ -1467,8 +1450,10 @@ float alturaSup(vec2 q) {
   float h = uSpin * (r2 - 0.00045);
   h += uRipple * (sin(r * 820.0 - uTime * 16.0) * exp(-r * 45.0)
                 + 0.6 * sin(q.x * 430.0 + uTime * 9.0) * sin(q.y * 390.0 - uTime * 7.3));
+  h += uOnda.x * sin(q.x * 140.0) + uOnda.y * sin(q.y * 140.0);   // 2º modo: a superfície ondula em vez de inclinar dura
   return h;
 }
+float ladoLuzF(float e) { return smoothstep(0.35, 0.85, e); }
 vec2 perfilEm(float y) {
   float f = clamp((y - uPerfilY.x) / (uPerfilY.y - uPerfilY.x), 0.0, 1.0) * float(PERFIL_N - 1);
   int i = int(floor(f)); int j = min(i + 1, PERFIL_N - 1);
@@ -1511,8 +1496,21 @@ function materialLiquido(U) {
         vec3 dSup = vWPos - uP0;
         vec2 qSup = vec2(dot(dSup, uT1), dot(dSup, uT2));
         float profund = alturaSup(qSup) - dot(dSup, uN);
-        if (profund < 0.0) discard;
         vec3 pLoc = (uBottleInv * vec4(vWPos, 1.0)).xyz;
+        // acima do nível: só a película que escorre na parede da frente, em filetes (o topo de cada filete varia em
+        // volta da garrafa e a ponta se parte em gotas)
+        float filme = 0.0;
+        if (profund < 0.0) {
+          if (!gl_FrontFacing || uFilme < 1e-4) discard;
+          float ang = atan(pLoc.z, pLoc.x);
+          // perfil em volta da garrafa: faixa contínua junto do nível e filetes largos e arredondados que descem
+          float fio = ruido(vec3(ang * 13.0, 3.7, 7.3)) * 0.7 + ruido(vec3(ang * 29.0, 1.3, 2.9)) * 0.3;
+          float topo = uFilme * (0.18 + 0.82 * smoothstep(0.45, 0.85, fio));
+          float sobe = -profund;
+          if (sobe > topo) discard;
+          filme = 1.0 - sobe / topo;
+        }
+        profund = max(profund, 0.0);
         float espuma;
         if (gl_FrontFacing) espuma = (1.0 - smoothstep(0.0, 0.0035, profund)) * uFoam;
         else {
@@ -1564,11 +1562,33 @@ function materialLiquido(U) {
             float fino = 1.0 - smoothstep(3.0, 40.0, mm);
             float contraLuz = max(dot(dW, FX_E), 0.0) + 0.6 * max(dot(dW, FX_D), 0.0);
             cor += vec3(0.42, 0.095, 0.002) * fino * contraLuz;
-            // variação lenta da polpa (escala de 3 cm, ±3%): nada de grão fino
+            // variação lenta da polpa (escala de 3 cm, ±3%)
             cor *= 0.97 + 0.06 * ruido(pLoc * 33.0);
+            // polpa em suspensão: gominhos de ~1 mm encostados na parede, que derivam e giram com o suco
+            float cg = cos(uGiro), sg = sin(uGiro);
+            vec3 pp = vec3(cg * pLoc.x - sg * pLoc.z, pLoc.y, sg * pLoc.x + cg * pLoc.z) + uFluxo;
+            float gomo = ruido(pp * vec3(520.0, 210.0, 520.0));
+            cor *= 1.0 + 0.10 * smoothstep(0.70, 0.92, gomo) - 0.07 * smoothstep(0.30, 0.08, gomo);
+            // a luz entra pela superfície: os primeiros centímetros abaixo do nível ficam mais vivos, o fundo mais denso
+            cor *= 0.9 + 0.16 * exp(-profund * 70.0);
+            // cáusticas: a parede curva concentra a luz em faixas verticais que correm quando a garrafa gira
+            float fx = ruido(vec3(pLoc.x * 120.0 + dL.x * 5.0, pLoc.y * 7.0, pLoc.z * 120.0 + dL.z * 5.0));
+            cor += vec3(1.0, 0.52, 0.12) * 0.13 * smoothstep(0.62, 0.92, fx) * clamp(E, 0.0, 1.2);
+            // translucidez: perto do contorno a camada é fina e a luz atravessa (borda âmbar viva, não um sólido)
+            float borda = pow(1.0 - ndv, 2.5);
+            cor += vec3(0.55, 0.20, 0.015) * borda * (0.25 + 0.5 * clamp(E, 0.0, 1.0));
+            // menisco: sombra fina logo abaixo da linha clara do nível
+            cor *= 1.0 - 0.16 * exp(-pow((profund - 0.0022) * 900.0, 2.0));
+            // bolhinhas subindo junto da parede, perto do nível
+            float bo = ruido(vec3(pLoc.x * 850.0, (pLoc.y - uTime * 0.014) * 850.0, pLoc.z * 850.0));
+            cor += vec3(1.0, 0.82, 0.55) * 0.6 * smoothstep(0.90, 0.97, bo) * uBolhas * exp(-profund * 110.0);
+            // película acima do nível: camada fina, mais escura e transparente; a ponta de cada filete brilha (gota)
+            if (filme > 0.0) {
+              cor = rampaSuco(E * 0.7) * mix(0.35, 0.75, filme) + vec3(1.0, 0.6, 0.25) * 0.25 * smoothstep(0.25, 0.0, filme) * ladoLuzF(E);
+            }
             // linha do nível: risco fino e claro onde a superfície encosta na parede, só do lado da luz
-            float ladoLuz = smoothstep(0.35, 0.85, E);
-            cor += vec3(1.0, 0.54, 0.2) * 0.5 * exp(-profund * 2600.0) * ladoLuz;
+            float ladoLuz = ladoLuzF(E);
+            if (filme == 0.0) cor += vec3(1.0, 0.54, 0.2) * 0.5 * exp(-profund * 2600.0) * ladoLuz;
           } else {
             // superfície vista de cima: suco turvo é laranja; de raspão o Fresnel troca a cor pelo reflexo do estúdio preto
             float fr = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);

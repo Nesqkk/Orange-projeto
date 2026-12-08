@@ -3,7 +3,7 @@ import type { WebGLRenderer, Scene, PerspectiveCamera, Vector3 } from 'three';
 
 export type IdGarrafa = 'pet' | 'vidro';
 export type Modo = 'pet' | 'vidro' | 'ambas';
-/** URL do .glb (ou do .glb.gz, que é descomprimido no navegador), os bytes, ou uma função que devolve os bytes só quando precisar (carregamento preguiçoso). */
+/** URL do .glb, os bytes, ou uma função que devolve os bytes só quando precisar (carregamento preguiçoso). */
 export type FonteGlb = string | ArrayBuffer | (() => Promise<ArrayBuffer>);
 
 export interface OpcoesComuns {
@@ -34,8 +34,15 @@ export interface OpcoesComuns {
 }
 
 export interface OpcoesGarrafa extends OpcoesComuns {
-  /** Padrão 'garrafa-orange.glb' */
-  glb?: string | ArrayBuffer;
+  /**
+   * Padrão 'garrafa-orange.glb'
+   *
+   * Correção só de tipo: o pacote declara `string | ArrayBuffer`, mas o `obterBytes` do
+   * garrafa-3d.js trata os três casos de `FonteGlb` no mesmo caminho, inclusive a função.
+   * Usamos a função para descomprimir o .glb.gz (ver src/lib/garrafa-glb.ts).
+   * Ao atualizar o motor, reaplicar esta linha — ou pedir ao autor para corrigir o .d.ts.
+   */
+  glb?: FonteGlb;
   /** altura do suco em pé (m); por padrão vem do GLB */
   nivel?: number;
   aoTerminarIntro?: (() => void) | null;

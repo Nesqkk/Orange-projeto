@@ -5,6 +5,7 @@
 // No page.tsx, importe com dynamic(() => import(...), { ssr: false }): o WebGL só existe no navegador.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { iniciarVitrine, type Modo, type Vitrine } from "@/lib/garrafa-3d";
+import { fonteGlb } from "@/lib/garrafa-glb";
 
 type Props = {
   /** O que mostrar se o aparelho não tiver WebGL ou o modelo não carregar. */
@@ -35,7 +36,12 @@ export default function GarrafaHero({ fallback = null }: Props) {
     const inicial = modoDaUrl();
     setModo(inicial);
     const v = iniciarVitrine(canvas, {
-      garrafas: { pet: { glb: "/garrafa-orange.glb.gz" }, vidro: { glb: "/garrafa-vidro.glb.gz" } },
+      // fonteGlb, e não a URL direta: desde a v2 o motor não descomprime gzip, e o .gz é
+      // metade do tamanho do .glb (o servidor não comprime modelo 3D). Ver src/lib/garrafa-glb.ts.
+      garrafas: {
+        pet: { glb: fonteGlb("/garrafa-orange.glb.gz") },
+        vidro: { glb: fonteGlb("/garrafa-vidro.glb.gz") },
+      },
       mostrar: inicial,
       piso: !matchMedia("(max-width: 760px)").matches,
       desvanecer: [0.84, 0.99],
