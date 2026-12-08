@@ -3,6 +3,7 @@
 -- ANTES de publicar a API nova. Pode rodar de novo: tudo usa IF NOT EXISTS / INSERT IGNORE (MariaDB).
 -- A imagem fica no banco (e não em arquivo) porque cada deploy substitui o site inteiro e apagaria o arquivo.
 -- O Kit Founders começa FORA de venda: o dono confere preço, imagem e texto no painel e liga "à venda".
+-- foundersNumber: o número da Founders Edition (0001 a 1000), dado na ordem em que os pagamentos são confirmados.
 
 CREATE TABLE IF NOT EXISTS `products` (
   `id` VARCHAR(191) NOT NULL,
@@ -28,4 +29,6 @@ VALUES ('6f1c2a90-0b7e-4f4a-9c1d-6b0a3c5e8f21', 'KIT-FOUNDERS', 'Kit Founders',
 
 ALTER TABLE `orders`
   ADD COLUMN IF NOT EXISTS `checkoutUrl` VARCHAR(500) NULL AFTER `paymentExternalId`,
+  ADD COLUMN IF NOT EXISTS `foundersNumber` INTEGER NULL AFTER `paidAt`,
+  ADD UNIQUE KEY IF NOT EXISTS `orders_founders_number_key` (`foundersNumber`),
   ADD KEY IF NOT EXISTS `orders_user_created_idx` (`userId`, `createdAt`);

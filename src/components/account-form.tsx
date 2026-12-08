@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import styles from "@/app/login/login.module.css";
 import { AuthFrame } from "@/components/auth-frame";
@@ -34,7 +34,9 @@ function getApiMessage(payload: ApiMessage | null, fallback: string): string {
   return Array.isArray(payload?.message) ? payload.message[0] : payload?.message ?? fallback;
 }
 
-export function AccountForm({ mode, token = "" }: { mode: Mode; token?: string }) {
+// `banner` é um aviso opcional acima do formulário. A página de cadastro usa
+// para mostrar o plano que a pessoa escolheu na home (/cadastro?plano=…).
+export function AccountForm({ mode, token = "", banner }: { mode: Mode; token?: string; banner?: ReactNode }) {
   const router = useRouter();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -186,6 +188,7 @@ export function AccountForm({ mode, token = "" }: { mode: Mode; token?: string }
         <h1>{content.title}</h1>
         <p>{content.description}</p>
       </div>
+      {!complete && banner}
       {mode === "register" && !complete && <SocialLoginButtons mode="register" />}
       {resetTokenMissing ? (
         <p className={styles.error} role="alert">Este link está incompleto. Peça uma nova recuperação de senha.</p>

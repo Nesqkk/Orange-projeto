@@ -32,6 +32,7 @@ const ORANGE_ORDER_PAYMENT_FLOW = [
 ];
 const ORANGE_WEBHOOK_TOLERANCE_SECONDS = 900;
 const ORANGE_WEBHOOK_ACTOR_PREFIX = 'webhook:';
+const ORANGE_FOUNDERS_SKU = 'KIT-FOUNDERS';
 
 // ---------------------------------------------------------------------------------------------
 // Ajudantes
@@ -138,6 +139,7 @@ function orange_order_payload(array $row, array $points, bool $full = false): ar
         'paymentGateway' => $row['paymentGateway'],
         'paymentExternalId' => $row['paymentExternalId'],
         'paidAt' => orange_iso_date($row['paidAt']),
+        'foundersNumber' => isset($row['foundersNumber']) ? (int) $row['foundersNumber'] : null,
         'fulfillment' => $row['fulfillment'],
         'pickupPoint' => is_string($pointId) && $pointId !== '' ? ($points[$pointId] ?? ['id' => $pointId, 'name' => 'Ponto removido', 'address' => '', 'active' => false]) : null,
         'deliveryStatus' => $row['deliveryStatus'],
@@ -201,6 +203,80 @@ function orange_order_redeem_coupon(PDO $db, array $order): void
         $db, (string) $order['couponId'], $order['userId'] ?: null, $order['customerEmail'] ?: null,
         (string) $order['id'], (int) $order['discountCents'],
     );
+}
+
+/**
+ * Número da Founders Edition (1, 2, 3...), dado na ordem em que os pagamentos são confirmados.
+ * Chamar dentro da transação que marca o pedido como pago. Pedido sem o Kit Founders não ganha número.
+ */
+function orange_order_assign_founders_number(PDO $db, array $order): ?int
+{
+    if (!empty($order['foundersNumber'])) {
+        return (int) $order['foundersNumber'];
+    }
+    $isKit = false;
+    foreach (orange_order_items($order['items'] ?? null) as $item) {
+        $isKit = $isKit || $item['sku'] === ORANGE_FOUNDERS_SKU;
+    }
+    if (!$isKit) {
+        return null;
+    }
+    // FOR UPDATE: dois pagamentos ao mesmo tempo esperam um pelo outro e não pegam o mesmo número
+    // (e o índice único em foundersNumber garante, se algo escapar).
+    $next = (int) $db->query('SELECT COALESCE(MAX(foundersNumber), 0) + 1 FROM orders FOR UPDATE')->fetchColumn();
+    $db->prepare('UPDATE orders SET foundersNumber = ? WHERE id = ?')->execute([$next, $order['id']]);
+    return $next;
+}
+
+/** E-mail "pedido confirmado" para o cliente. Nunca derruba quem chamou: falha só fica no histórico de e-mails. */
+function orange_order_send_paid_email(PDO $db, string $orderId): void
+{
+    try {
+        $order = orange_order_find($db, $orderId);
+        if (empty($order['customerEmail'])) {
+            return;
+        }
+        $origin = orange_origin();
+        $link = $origin . '/kit-founders/pedido/?codigo=' . rawurlencode((string) $order['code']);
+        $items = implode(', ', array_map(static fn(array $item): string => $item['name'], orange_order_items($order['items'])));
+        $total = 'R$ ' . number_format(((int) $order['totalCents']) / 100, 2, ',', '.');
+        $pickup = '';
+        if (!empty($order['pickupPointId'])) {
+            $point = $db->prepare('SELECT name, address, neighborhood, city FROM pickup_points WHERE id = ? LIMIT 1');
+            $point->execute([$order['pickupPointId']]);
+            $row = $point->fetch();
+            if (is_array($row)) {
+                $pickup = "{$row['name']} ({$row['address']}, {$row['neighborhood']}, {$row['city']})";
+            }
+        }
+        $number = empty($order['foundersNumber']) ? null : str_pad((string) $order['foundersNumber'], 4, '0', STR_PAD_LEFT);
+        $name = (string) ($order['customerName'] ?? '');
+        $summary = "Pedido {$order['code']}: {$items}, {$total}." . ($pickup !== '' ? " Retirada em {$pickup}." : '');
+        if (function_exists('orange_email_context')) {
+            orange_email_context('order_paid', $order['userId'] ?: null, (string) $order['id']);
+        }
+        orange_send_email(
+            (string) $order['customerEmail'],
+            'Pedido confirmado — ' . $order['code'],
+            ($name !== '' ? "Olá, {$name}. " : 'Olá. ')
+                . 'Recebemos o seu pagamento' . ($number !== null ? " e o seu número da Founders Edition é o Nº {$number}" : '') . ".\n\n"
+                . $summary . "\n\nAvisamos quando o kit estiver pronto para retirar. Acompanhe o pedido em: {$link}",
+            orange_email_html(
+                $origin,
+                $name,
+                'Pagamento confirmado' . ($number !== null ? " · Nº {$number}" : '') . '.',
+                'Pedido confirmado',
+                '!',
+                $number !== null ? "Seu Kit Founders está garantido. Você é o Nº {$number}." : 'Recebemos o seu pagamento.',
+                $summary . ' Avisamos quando o kit estiver pronto para retirar.',
+                'Ver meu pedido',
+                $link,
+                'Guarde este e-mail. Dúvidas? Responda esta mensagem ou escreva para oi@orange.com.br.',
+            ),
+        );
+    } catch (Throwable $error) {
+        error_log('Orange pedido pago: e-mail de confirmação não enviado: ' . $error->getMessage());
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -399,10 +475,15 @@ function orange_orders_update(PDO $db, array $admin, string $id, array $body, bo
         $params[] = $now;
         $params[] = $id;
         $db->prepare('UPDATE orders SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($params);
-        if (($details['pagamento']['para'] ?? null) === 'PAID') {
+        $markedPaid = ($details['pagamento']['para'] ?? null) === 'PAID';
+        if ($markedPaid) {
             orange_order_redeem_coupon($db, $order);
+            $details['numeroFounders'] = orange_order_assign_founders_number($db, $order);
         }
         $db->commit();
+        if ($markedPaid) {
+            orange_order_send_paid_email($db, $id);
+        }
     } catch (Throwable $error) {
         if ($db->inTransaction()) {
             $db->rollBack();
@@ -653,13 +734,18 @@ function orange_webhook_apply(PDO $db, string $gateway, string $reference, strin
             'UPDATE orders SET paymentStatus = ?, paymentGateway = ?, paymentExternalId = COALESCE(?, paymentExternalId),
              paidAt = CASE WHEN ? = \'PAID\' AND paidAt IS NULL THEN ? ELSE paidAt END, updatedAt = ? WHERE id = ?',
         )->execute([$status, $gateway, $externalId !== '' ? $externalId : null, $status, $now, $now, $orderId]);
+        $foundersNumber = null;
         if ($status === 'PAID') {
             orange_order_redeem_coupon($db, $order);
+            $foundersNumber = orange_order_assign_founders_number($db, $order);
         }
         $db->commit();
         orange_audit(['id' => null, 'email' => ORANGE_WEBHOOK_ACTOR_PREFIX . $gateway], 'order.payment_webhook', 'order', $orderId, [
-            'codigo' => $order['code'], 'de' => $current, 'para' => $status, 'idExterno' => $externalId,
+            'codigo' => $order['code'], 'de' => $current, 'para' => $status, 'idExterno' => $externalId, 'numeroFounders' => $foundersNumber,
         ]);
+        if ($status === 'PAID') {
+            orange_order_send_paid_email($db, $orderId);
+        }
         return ['applied', "Pagamento {$current} → {$status}.", $orderId];
     } catch (Throwable $error) {
         if ($db->inTransaction()) {

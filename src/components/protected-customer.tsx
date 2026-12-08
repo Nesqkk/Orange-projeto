@@ -5,12 +5,11 @@ import { useRouter } from "next/navigation";
 import { CustomerOperations } from "@/components/customer-operations";
 import { apiFetch } from "@/lib/api";
 import { pegarDepoisDoLogin } from "@/lib/depois-do-login";
-
-type Customer = { email: string; name?: string | null; role: string; mfaEnabled: boolean };
+import type { Identidade } from "@/lib/conta";
 
 export function ProtectedCustomer() {
   const router = useRouter();
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<Identidade | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -22,7 +21,7 @@ export function ProtectedCustomer() {
           return;
         }
         if (!response.ok) throw new Error("Não foi possível verificar sua sessão.");
-        const user = await response.json() as Customer;
+        const user = await response.json() as Identidade;
         if (!active) return;
         if (user.role === "ADMIN") {
           router.replace("/admin");
@@ -44,5 +43,7 @@ export function ProtectedCustomer() {
 
   if (error) return <p role="alert">{error}</p>;
   if (!customer) return <main aria-busy="true" />;
-  return <CustomerOperations email={customer.email} name={customer.name} mfaEnabled={customer.mfaEnabled} />;
+  // A identidade fica aqui porque "Minha conta" a atualiza (nome, WhatsApp, MFA) e o
+  // cabeçalho precisa mostrar o valor novo na hora, sem recarregar a página.
+  return <CustomerOperations identity={customer} onIdentity={setCustomer} />;
 }

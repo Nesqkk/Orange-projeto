@@ -3,9 +3,17 @@ import SiteInfoPage from "@/components/site-info-page";
 import { KitFoundersCheckout } from "@/components/kit-founders-checkout";
 
 export const metadata: Metadata = {
-  title: "Kit Founders | Beba Orange",
+  title: "Kit Founders",
   description: "Pré-venda do Kit Founders da Orange: edição numerada para os primeiros apoiadores, com retirada em um ponto da Orange.",
   alternates: { canonical: "/kit-founders" },
+  openGraph: {
+    title: "Kit Founders — Orange",
+    description: "Edição numerada para os primeiros apoiadores da Orange, com retirada em um ponto da Orange.",
+    url: "/kit-founders",
+    siteName: "Orange",
+    locale: "pt_BR",
+    type: "article",
+  },
 };
 
 export default function KitFoundersPage() {

@@ -20,6 +20,7 @@ interface Order {
   currency: string; couponCode: string | null; paymentStatus: PaymentStatus; paymentGateway: string | null; paymentExternalId: string | null;
   paidAt: string | null; fulfillment: Fulfillment; pickupPoint: PickupPoint | null; deliveryStatus: DeliveryStatus;
   deliveredAt: string | null; deliveredByEmail: string | null; createdAt: string; updatedAt: string;
+  foundersNumber: number | null;
 }
 
 interface OrderItem { sku: string | null; name: string; quantity: number; unitCents: number; totalCents: number }
@@ -241,7 +242,7 @@ export function AdminOrders() {
           : orders.length === 0 ? <div className="operation-empty customer-empty"><ShoppingBag size={23} /><strong>{filtered ? "Nenhum pedido com esse filtro" : "Nenhum pedido ainda"}</strong><span>{filtered ? "Troque o filtro ou a busca." : "Os pedidos aparecem aqui assim que a pré-venda começar."}</span></div>
             : <div className="customer-list">{orders.map((order) => <article className="customer-row" key={order.id}>
               <div className="customer-identity"><span className="customer-avatar"><ShoppingBag size={17} /></span><span>
-                <strong>{order.code} · {order.customerName || order.customerEmail}</strong>
+                <strong>{order.code}{order.foundersNumber ? ` · Nº ${String(order.foundersNumber).padStart(4, "0")}` : ""} · {order.customerName || order.customerEmail}</strong>
                 <small>{order.itemsLabel || "Sem itens"}{order.couponCode ? ` · cupom ${order.couponCode}` : ""}</small>
                 <span className="customer-tags">
                   <em className={paymentTag(order.paymentStatus)}>{paymentLabel[order.paymentStatus]}</em>

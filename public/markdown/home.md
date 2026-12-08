@@ -34,6 +34,7 @@ A ideia é permitir a devolução em pontos participantes e oferecer cashback co
 - [Sobre a Orange](https://app.bebaorange.com/sobre)
 - [Contato](https://app.bebaorange.com/contato)
 - [Privacidade](https://app.bebaorange.com/privacidade)
+- [Política de Cookies](https://app.bebaorange.com/cookies)
 - [Termos de uso](https://app.bebaorange.com/termos)
 
 ## Atendimento

@@ -80,13 +80,16 @@
 .aboutItem p { margin: 0; color: #b5b2aa; font-size: 11px; line-height: 1.7; }
 .aboutItem a { display: inline-flex; align-items: center; gap: 7px; margin-top: 9px; padding: 9px 12px; border-radius: 8px; background: #ff6a00; color: #111; font: 700 11px var(--font-dm-mono), "DM Mono", monospace; text-decoration: none; }
 .aboutItem a:hover { background: #ff8a1f; }
-.primaryButton, .secondaryButton { min-height: 44px; padding: 0 17px; font-weight: 700; }
+/* inline-flex porque alguns desses botões são links (<a>) com ícone. */
+.primaryButton, .secondaryButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 17px; font-weight: 700; text-align: center; text-decoration: none; }
 .primaryButton { border: 0; border-radius: 999px; background: #ff7900; color: #140a02; cursor: pointer; }
 .primaryButton:disabled { opacity: .6; cursor: wait; }
 .secondaryButton { padding: 9px 15px; }
 .columns { display: grid; grid-template-columns: minmax(260px, .78fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
 .panel { overflow: hidden; border: 1px solid #ffffff16; border-radius: 22px; background: #111110e8; box-shadow: 0 20px 75px #0003; }
-.panelHeader { padding: 23px 24px 18px; border-bottom: 1px solid #ffffff12; }
+/* Cabeçalho do painel: título à esquerda, ação opcional à direita.
+   Os títulos vêm sempre dentro de um <div> para o flex não deixar o h2 e o p lado a lado. */
+.panelHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 23px 24px 18px; border-bottom: 1px solid #ffffff12; }
 .panelHeader h2 { margin: 0; font-size: 19px; }
 .panelHeader p { margin: 7px 0 0; color: #99928a; font-size: 13px; line-height: 1.5; }
 .ticketList { display: grid; gap: 1px; background: #ffffff12; }
@@ -99,6 +102,8 @@
 .status[data-status="OPEN"] { border-color: #ff790066; color: #ffad68; }
 .status[data-status="IN_PROGRESS"] { border-color: #6082d855; color: #9bb2ff; }
 .status[data-status="RESOLVED"], .status[data-status="CLOSED"] { border-color: #4fa97855; color: #8dd8a9; }
+/* Pedido que falhou ou foi cancelado (ver tomDoPagamento/tomDaEntrega em src/lib/conta.ts). */
+.status[data-status="FAILED"] { border-color: #e2705555; color: #ff9d85; }
 .detail { min-height: 290px; padding: 25px; }
 .ticketHeading { align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid #ffffff12; }
 .ticketHeading h2 { margin: 0; font-size: 20px; line-height: 1.35; }
@@ -130,7 +135,7 @@
 .secretBox { margin: 17px 0 4px; padding: 13px; border: 1px dashed #ff790066; border-radius: 11px; color: #ffc18b; font: 13px monospace; overflow-wrap: anywhere; }
 .backupCodes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 16px 0; }
 .backupCodes code { padding: 10px; border: 1px solid #ffffff18; border-radius: 8px; color: #ffca9d; text-align: center; }
-.textButton { padding: 8px 11px; color: #aaa29a; font-size: 11px; }
+.textButton { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; color: #aaa29a; font-size: 11px; white-space: nowrap; }
 
 /* ---------- Atendimento ao vivo ---------- */
 .liveBar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 11px 16px; border: 1px solid #ffffff16; border-radius: 999px; background: #111110e8; color: #c9c2b9; font-size: 12px; line-height: 1.4; }
@@ -195,4 +200,178 @@
   .panelHeader { padding-inline: 18px; }
   .formFoot { align-items: stretch; flex-direction: column; }
   .formFoot .primaryButton { width: 100%; }
+}
+
+/* =========================================================
+   ABAS DA ÁREA DO CLIENTE
+   Atendimento, Meus pedidos e Minha conta. No celular a barra rola
+   na horizontal em vez de quebrar em duas linhas.
+   ========================================================= */
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 6px;
+  border: 1px solid #ffffff16;
+  border-radius: 999px;
+  background: #111110e8;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #b1aaa2;
+  font: 700 13px Arial, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .18s, color .18s;
+}
+.tab:hover { color: #f5f2ed; background: #ffffff0a; }
+.tabActive, .tabActive:hover { background: #ff7900; color: #140a02; }
+.tabActive .unreadBadge { background: #140a02; color: #ff9d3c; }
+.tabPanel { display: grid; gap: 18px; }
+
+/* =========================================================
+   LISTA x CONVERSA NO CELULAR
+   Até 760px os dois painéis não cabem lado a lado, então aparece um
+   por vez: a lista, ou a conversa com um botão de voltar. O estado
+   fica no React (conversaAberta) porque a API precisa saber se a
+   conversa está na tela — ver src/lib/use-tela-estreita.ts.
+   ========================================================= */
+.backToList { display: none; }
+.ticketChevron { display: none; color: #8e8880; }
+
+@media (max-width: 760px) {
+  .columns { grid-template-columns: 1fr; }
+  .verLista .detailColumn { display: none; }
+  .verConversa .listColumn { display: none; }
+  .ticketChevron { display: block; }
+  .backToList {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0 18px;
+    border: 0;
+    border-bottom: 1px solid #ffffff12;
+    background: #16140f;
+    color: #ffad68;
+    font: 700 12px Arial, sans-serif;
+    cursor: pointer;
+  }
+  .messages { max-height: 58vh; }
+  .tab { flex: 0 0 auto; padding: 0 15px; }
+  /* Sem a segunda coluna ao lado, a lista pode usar a altura que precisar. */
+  .ticketList { max-height: none; }
+}
+
+.empty > svg { margin-bottom: 12px; color: #ff8a1f; }
+.empty .primaryButton, .empty .primaryLink { margin-top: 18px; }
+
+/* =========================================================
+   MEUS PEDIDOS
+   ========================================================= */
+.orderList { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.orderCard { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid #ffffff14; border-radius: 16px; background: #15141288; }
+.orderTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.orderTags { display: flex; flex-wrap: wrap; gap: 7px; }
+.orderItems { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.orderItems li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; color: #ded9d2; font-size: 13px; line-height: 1.5; }
+.orderItems li > span:last-child { flex: none; color: #b5b2aa; font-variant-numeric: tabular-nums; }
+.orderTotals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 14px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px dashed #ffffff18;
+  color: #a69f97;
+  font-size: 12px;
+}
+.orderTotals dt { margin: 0; }
+.orderTotals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.orderTotals dd strong { color: #ffc18b; font-size: 15px; }
+.orderPickup { display: grid; gap: 3px; margin: 0; color: #c9c2b9; font-size: 12px; line-height: 1.5; }
+.orderPickup strong { color: #f0ece6; }
+.orderPickup small { color: #8e8880; font-size: 11px; }
+.primaryLink { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; color: #ffad68; font-size: 13px; font-weight: 700; text-decoration: none; }
+.primaryLink:hover { color: #ffc18b; }
+
+/* =========================================================
+   MINHA CONTA
+   ========================================================= */
+.accountStack { display: grid; gap: 18px; }
+/* Dentro da pilha o espaçamento já vem do gap: o margin-top do .accountGrid dobraria. */
+.accountStack .accountGrid { margin-top: 0; }
+/* Cartão de "sua conta do seu jeito": o que falta para a conta ficar completa. */
+.setupCard {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px;
+  border: 1px solid #ffffff16;
+  border-radius: 20px;
+  background: #111110e8;
+}
+.setupCard h2 { margin: 0; font-size: 18px; }
+.setupCard > div > p { margin: 6px 0 0; color: #99928a; font-size: 12px; }
+.setupList { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 0; padding: 0; list-style: none; }
+.setupList li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #ffffff1e;
+  border-radius: 999px;
+  color: #a69f97;
+  font-size: 12px;
+}
+.setupList li[data-pronto="sim"] { border-color: #4fa97855; color: #8dd8a9; }
+.setupList li[data-pronto="sim"] > svg { color: #67cc8d; }
+.setupList li[data-pronto="nao"] > svg { color: #8e8880; }
+.setupPlano { margin: 0; padding-top: 12px; border-top: 1px dashed #ffffff18; color: #c9c2b9; font-size: 12px; line-height: 1.6; }
+.setupPlano strong { color: #ffc18b; }
+.setupPlano a { color: #ffad68; text-decoration: underline; text-underline-offset: 3px; }
+/* Texto só para leitor de tela (o estado do passo, que a cor sozinha não conta). */
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.accountAlert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 16px 20px;
+  border: 1px dashed #ff790066;
+  border-radius: 16px;
+  background: #ff79000d;
+}
+.accountAlert > svg { flex: none; color: #ffad68; }
+.accountAlert > div { flex: 1 1 260px; }
+.accountAlert strong { display: block; margin-bottom: 4px; color: #f5f2ed; font-size: 14px; }
+.accountAlert p { margin: 0; color: #b1aaa2; font-size: 12px; line-height: 1.6; }
+.sectionTitle { display: flex; align-items: flex-start; gap: 11px; }
+.sectionTitle > svg { flex: none; margin-top: 2px; color: #ff8a1f; }
+.accountForm { display: grid; gap: 11px; }
+.fieldRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.field { display: grid; align-content: start; gap: 7px; }
+
+@media (max-width: 760px) {
+  /* A ação do cabeçalho desce para baixo do título em vez de apertar as duas. */
+  .panelHeader { flex-wrap: wrap; }
+  .orderCard { padding: 16px; }
+  .accountGrid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: none; }
 }

@@ -1486,6 +1486,89 @@ p { text-wrap: pretty; }
 .site-info-content p:last-child { margin-bottom: 0; }
 .site-info-content a { color: var(--orange-bright); text-underline-offset: 3px; }
 .site-info-links { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.site-info-content ul { max-width: 72ch; margin: 0 0 13px; padding-left: 20px; color: var(--muted); font-size: 15px; line-height: 1.8; }
+.site-info-content li { margin-bottom: 6px; }
+.site-info-content table { width: 100%; margin: 4px 0 13px; border-collapse: collapse; color: var(--muted); font-size: 14px; }
+.site-info-content th, .site-info-content td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; line-height: 1.6; }
+.site-info-content th { color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.site-info-content code { padding: 2px 6px; border-radius: 6px; background: var(--panel-2); font-size: 13px; }
+
+/* =========================================================
+   14.1 COOKIES: AVISO E PREFERÊNCIA
+   O aviso pede permissão para a medição (Pixel/GA4) e fica no fim do
+   <body>, sem prender o foco: recusar não limita nada no site.
+   ========================================================= */
+.cookie-consent {
+  position: fixed;
+  z-index: 70;
+  right: clamp(12px, 3vw, 24px);
+  bottom: clamp(12px, 3vw, 24px);
+  left: clamp(12px, 3vw, 24px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  width: min(900px, calc(100% - 2 * clamp(12px, 3vw, 24px)));
+  margin-inline: auto;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgb(14 13 11 / 94%);
+  box-shadow: 0 18px 46px rgb(0 0 0 / 48%);
+  color: var(--text);
+  backdrop-filter: blur(14px);
+  animation: cookie-consent-entrada .3s ease-out both;
+}
+.cookie-consent-text { flex: 1 1 320px; }
+.cookie-consent-text strong { display: block; margin-bottom: 5px; font-size: 14px; letter-spacing: -.01em; }
+.cookie-consent-text p { max-width: 70ch; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.cookie-consent-text a { color: var(--orange-bright); text-underline-offset: 3px; }
+.cookie-consent-text a:hover { text-decoration: underline; }
+
+.cookie-consent-actions,
+.cookie-preferences-actions { display: flex; flex-wrap: wrap; gap: 10px; flex: 0 0 auto; }
+.cookie-preferences-actions { margin: 14px 0 0; }
+
+.cookie-consent-accept,
+.cookie-consent-decline {
+  min-height: 44px;
+  padding: 11px 24px;
+  border-radius: 12px;
+  font: 700 13px inherit;
+  cursor: pointer;
+  transition: transform .2s, filter .2s, border-color .2s, color .2s;
+}
+.cookie-consent-accept {
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: linear-gradient(140deg, #ff8628, var(--orange) 62%, #f45b00);
+  color: #101010;
+}
+.cookie-consent-decline {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+}
+.cookie-consent-accept:hover, .cookie-consent-decline:hover { transform: translateY(-1px); filter: saturate(1.08); }
+.cookie-consent-decline:hover { border-color: rgb(255 255 255 / 34%); }
+.cookie-consent-accept:disabled, .cookie-consent-decline:disabled { transform: none; cursor: default; opacity: .45; }
+.cookie-consent-accept:focus-visible, .cookie-consent-decline:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+
+@keyframes cookie-consent-entrada {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cookie-consent { animation: none; }
+  .cookie-consent-accept:hover, .cookie-consent-decline:hover { transform: none; }
+}
+
+@media (max-width: 620px) {
+  .cookie-consent { gap: 14px; padding: 16px 18px; }
+  .cookie-consent-actions { width: 100%; }
+  .cookie-consent-actions button { flex: 1 1 0; }
+}
 
 /* =========================================================
    15. REVELAR AO ROLAR
@@ -2152,3 +2235,136 @@ button, input, select, textarea { font-family: inherit; }
 .site-info-content a.button-orange { color: #fff; }
 .site-info-content a.button-outline { color: var(--text); }
 .site-info-content .kf-buy { padding: 0; border-top: 0; }
+.kf-number { color: var(--orange-bright); }
+
+/* =========================================================
+   24. PLANOS NO CELULAR: CARROSSEL LADO A LADO
+   Empilhado, os três planos viravam uma rolagem longa e ninguém chegava ao
+   terceiro. Aqui a grade passa a ser uma trilha horizontal com scroll-snap:
+   os cards ficam lado a lado, o próximo aparece pela borda convidando o gesto,
+   e a rolagem é a nativa do navegador (funciona sem JavaScript).
+   O bloco vem no fim do arquivo de propósito: precisa vencer os ajustes de
+   celular das seções 8 e 14, que fixavam grid-template-columns: 1fr.
+   ========================================================= */
+
+/* Link secundário de dúvida, abaixo do botão de assinar. */
+.plan-link {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color .2s;
+}
+.plan-link:hover { color: var(--orange-bright); }
+
+/* No desktop os três cards já aparecem juntos: o indicador seria ruído. */
+.plans-dots { display: none; }
+
+@media (max-width: 900px) {
+  .plan-section .plans-grid {
+    display: flex;
+    grid-template-columns: none;
+    width: auto;
+    gap: 14px;
+    /* Sangra até a borda da tela e devolve o recuo como padding, para o primeiro
+       e o último card não ficarem colados no canto. O padding de cima é maior
+       porque a etiqueta "O MAIS ESCOLHIDO" fica 15px acima do card e seria
+       cortada pelo overflow da trilha. */
+    margin: 24px -40px 0;
+    padding: 24px 40px 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .plan-section .plans-grid::-webkit-scrollbar { display: none; }
+
+  .plan-section .plan-card {
+    flex: 0 0 clamp(250px, 76vw, 330px);
+    scroll-snap-align: center;
+    min-height: 0;
+    /* Dentro da trilha a altura é igualada pelo flex; o conteúdo respira igual. */
+    padding: 26px 22px 22px;
+  }
+  /* Sem escala no destaque: num contêiner que rola, a borda escalada é cortada. */
+  .plan-section .plan-card.featured,
+  .plan-section .plan-card.featured:hover,
+  .plan-section .plan-card.featured[data-tilt],
+  .plan-section .plan-card.featured[data-tilt]:hover { transform: none; margin-top: 0; }
+  .plan-section .plan-card:hover { transform: none; }
+
+  .plans-dots {
+    display: flex;
+    justify-content: center;
+    margin-top: 18px;
+  }
+}
+
+@media (max-width: 680px) {
+  /* Abaixo de 680px o .section-shell usa recuo de 18px, não de 40px. */
+  .plan-section .plans-grid { margin-inline: -18px; padding-inline: 18px; }
+  .plan-section .plan-price { font-size: 32px; }
+}
+
+/* Com "reduzir movimento", a rolagem até o card escolhido é imediata. */
+@media (prefers-reduced-motion: reduce) {
+  .plan-section .plans-grid { scroll-behavior: auto; }
+  .plan-link { transition: none; }
+}
+
+/* =========================================================
+   25. CELULAR: AJUSTES QUE EVITAM CORTE E ROLAGEM À TOA
+   O .site usa overflow-x: clip, então o que passa da largura não gera barra
+   de rolagem: é cortado. Em tela pequena isso aparece como texto sumindo pela
+   borda. As regras abaixo tiram os três casos que sobravam.
+   ========================================================= */
+@media (max-width: 760px) {
+  /* Nenhuma palavra de título maior que a tela (os títulos usam Archivo Black,
+     bem larga, com piso de 43–60px no clamp). */
+  h1, h2, h3 { overflow-wrap: break-word; }
+
+  /* O número da edição Founders é white-space: nowrap com piso de 88px:
+     "0042 / 1000" passava da largura em telas de 320–375px. */
+  .founders-algarismos { font-size: clamp(56px, 17vw, 120px); }
+}
+
+/* Dedo não acerta link de 16px de altura: os links legais do rodapé ganham alvo de 44px. */
+@media (max-width: 900px) and (pointer: coarse) {
+  .footer-bottom a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* =========================================================
+   26. CELULAR: HOME ENXUTA
+   No celular a home fica só com o caminho até o cadastro: hero, garrafa,
+   planos, dúvidas e o CTA final. As quatro seções de história (01 a 04)
+   continuam iguais no PC; aqui saem da tela, e com elas TODO link que
+   levava a elas — senão o menu e o rodapé apontariam para o nada.
+   Nada aqui encosta na garrafa nem na animação: só no que fica em volta.
+   ========================================================= */
+@media (max-width: 760px) {
+  #conceito,
+  #beneficios,
+  #causa,
+  #avaliacoes { display: none; }
+
+  /* Os três itens do menu e o link do rodapé apontam só para essas seções. */
+  .nav-links a[href="#conceito"],
+  .nav-links a[href="#beneficios"],
+  .nav-links a[href="#avaliacoes"],
+  .footer-bottom a[href="#avaliacoes"] { display: none; }
+
+  /* Dica "arraste para girar" e "ver o enchimento de novo": duas linhas logo
+     antes dos planos. O seletor PET / Vidro / As duas fica, porque é escolha
+     de produto, não enfeite. O arraste continua funcionando sem a dica. */
+  .garrafa-ajuda { display: none; }
+
+  /* Com quatro seções fora, os vãos de 95–120px entre as que ficam viravam
+     rolagem vazia. Só espaçamento: nenhum tamanho de texto muda. */
+  .linha-section { padding-top: clamp(36px, 6vh, 64px); }
+  .plan-section { padding: 36px 0 56px; }
+  .faq-section { padding-bottom: 56px; gap: 20px; }
+  .closing-cta { min-height: 300px; }
+}

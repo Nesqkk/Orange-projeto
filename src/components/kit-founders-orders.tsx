@@ -13,6 +13,7 @@ interface Order {
   couponCode: string | null; paymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED"; paymentLabel: string;
   deliveryStatus: string; deliveryLabel: string; checkoutUrl: string | null;
   pickupPoint: { name: string; address: string } | null; createdAt: string; paidAt: string | null; deliveredAt: string | null;
+  foundersNumber: number | null;
 }
 
 const PAGINA = "/kit-founders/pedido/";
@@ -69,7 +70,7 @@ export function KitFoundersOrders() {
 
   return <>
     {current && <p className={`kf-result ${current.paymentStatus === "PAID" ? "kf-result-ok" : current.paymentStatus === "PENDING" ? "" : "kf-result-bad"}`} role="status" aria-live="polite">
-      {current.paymentStatus === "PAID" ? `Pagamento confirmado. Seu pedido ${current.code} está garantido.`
+      {current.paymentStatus === "PAID" ? `Pagamento confirmado. Seu pedido ${current.code} está garantido${current.foundersNumber ? `: você é o Nº ${String(current.foundersNumber).padStart(4, "0")}` : ""}.`
         : current.paymentStatus === "PENDING" ? (Date.now() - startedAt > LIMITE_MS
           ? `Ainda não recebemos a confirmação do pedido ${current.code}. Se você já pagou, ela chega em alguns minutos: atualize a página.`
           : `Esperando a confirmação do pagamento do pedido ${current.code}…`)
@@ -79,7 +80,7 @@ export function KitFoundersOrders() {
     {orders.length === 0 ? <p className="kf-notice">Você ainda não fez nenhum pedido. <a href="/kit-founders/">Ver o Kit Founders</a></p>
       : <ul className="kf-orders">{orders.map((order) => (
         <li key={order.code} className={order.code === highlight ? "kf-order-active" : ""}>
-          <div className="kf-order-head"><strong>{order.code}</strong><span className={`kf-badge kf-badge-${order.paymentStatus.toLowerCase()}`}>{order.paymentLabel}</span></div>
+          <div className="kf-order-head"><strong>{order.code}{order.foundersNumber ? <span className="kf-number"> · Nº {String(order.foundersNumber).padStart(4, "0")}</span> : null}</strong><span className={`kf-badge kf-badge-${order.paymentStatus.toLowerCase()}`}>{order.paymentLabel}</span></div>
           <p>{order.items.map((item) => item.name).join(", ")} · {money(order.totalCents)}{order.couponCode ? ` (cupom ${order.couponCode})` : ""}</p>
           {order.pickupPoint && <p>Retirada: {order.pickupPoint.name} · {order.pickupPoint.address}</p>}
           <p className="kf-muted">Pedido em {dateTime(order.createdAt)}{order.paymentStatus === "PAID" ? ` · Entrega: ${order.deliveryLabel}` : ""}</p>

@@ -21,6 +21,7 @@ export default function SiteInfoPage({ eyebrow, title, intro, children }: SiteIn
         <a href="/sobre">Sobre</a>
         <a href="/contato">Contato</a>
         <a href="/privacidade">Privacidade</a>
+        <a href="/cookies">Cookies</a>
         <a href="/termos">Termos</a>
       </nav>
     </main>

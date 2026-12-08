@@ -2,9 +2,17 @@ import type { Metadata } from "next";
 import SiteInfoPage from "@/components/site-info-page";
 
 export const metadata: Metadata = {
-  title: "Contato Orange",
+  title: "Contato",
   description: "Fale com a equipe Orange pelo canal de atendimento informado no site.",
   alternates: { canonical: "/contato" },
+  openGraph: {
+    title: "Contato Orange",
+    description: "Fale com a equipe Orange pelo canal de atendimento informado no site.",
+    url: "/contato",
+    siteName: "Orange",
+    locale: "pt_BR",
+    type: "article",
+  },
 };
 
 export default function ContactPage() {

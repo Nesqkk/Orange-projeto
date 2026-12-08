@@ -87,6 +87,8 @@ function orange_product_payload(PDO $db, array $row, bool $admin = false): array
         'soldOut' => $soldOut,
         'stockLimit' => $limit,
         'sold' => $paid,
+        // Próximo número da Founders Edition livre (os números saem na ordem de pagamento confirmado).
+        'nextNumber' => (int) $db->query('SELECT COALESCE(MAX(foundersNumber), 0) + 1 FROM orders')->fetchColumn(),
         'imageUrl' => orange_product_image_url($row),
     ];
     if ($admin) {
@@ -347,7 +349,7 @@ function orange_orders_mine(): never
     $db = orange_db();
     $statement = $db->prepare(
         'SELECT o.id, o.code, o.items, o.subtotalCents, o.discountCents, o.totalCents, o.couponCode, o.paymentStatus,
-                o.deliveryStatus, o.checkoutUrl, o.createdAt, o.paidAt, o.deliveredAt,
+                o.deliveryStatus, o.checkoutUrl, o.createdAt, o.paidAt, o.deliveredAt, o.foundersNumber,
                 p.name AS pointName, p.address AS pointAddress, p.neighborhood AS pointNeighborhood, p.city AS pointCity
          FROM orders o LEFT JOIN pickup_points p ON p.id = o.pickupPointId
          WHERE o.userId = ? ORDER BY o.createdAt DESC LIMIT 20',
@@ -375,6 +377,7 @@ function orange_orders_mine(): never
             ],
             'createdAt' => orange_iso_date($row['createdAt']),
             'paidAt' => orange_iso_date($row['paidAt']),
+            'foundersNumber' => $row['foundersNumber'] === null ? null : (int) $row['foundersNumber'],
             'deliveredAt' => orange_iso_date($row['deliveredAt']),
         ];
     }, $statement->fetchAll());

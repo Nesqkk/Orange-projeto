@@ -5,6 +5,14 @@ export const metadata: Metadata = {
   title: "Privacidade e dados pessoais",
   description: "Saiba quais dados o site Orange usa para contas, autenticação e atendimento.",
   alternates: { canonical: "/privacidade" },
+  openGraph: {
+    title: "Privacidade e dados pessoais — Orange",
+    description: "Saiba quais dados o site Orange usa para contas, autenticação e atendimento.",
+    url: "/privacidade",
+    siteName: "Orange",
+    locale: "pt_BR",
+    type: "article",
+  },
 };
 
 export default function PrivacyPage() {
@@ -21,8 +29,10 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2>Cookies e armazenamento no navegador</h2>
-        <p>A área de conta usa cookies de sessão HTTP-only para manter o acesso e concluir a verificação MFA. A sessão expira após 12 horas; o desafio MFA expira após 5 minutos. O site também guarda sua preferência de tema no armazenamento local do navegador usando a chave <code>orange-tema</code>.</p>
-        <p>Para medir visitas e saber quais campanhas trazem cadastros e compras, o site pode usar o Pixel da Meta (Facebook/Instagram) e o Google Analytics. Essas ferramentas gravam cookies e identificadores no navegador e enviam à Meta e ao Google dados de navegação, como páginas visitadas, dispositivo e eventos de cadastro ou compra, sem senha nem conteúdo de mensagens. Você pode bloqueá-los nas configurações do navegador ou com extensões de bloqueio, e ajustar anúncios nas configurações da sua conta Meta ou Google.</p>
+        <p>A área de conta usa cookies de sessão HTTP-only para manter o acesso e concluir a verificação MFA. A sessão expira após 12 horas; o desafio MFA expira após 5 minutos. O site também guarda sua preferência de tema e a sua resposta ao aviso de cookies no armazenamento local do navegador, nas chaves <code>orange-tema</code> e <code>orange-consent</code>.</p>
+        <p>Para medir visitas e saber quais campanhas trazem cadastros e compras, o site pode usar o Pixel da Meta (Facebook/Instagram) e o Google Analytics. Essas ferramentas gravam cookies e identificadores no navegador e enviam à Meta e ao Google dados de navegação, como páginas visitadas, dispositivo e eventos de cadastro ou compra, sem senha nem conteúdo de mensagens. <strong>Elas só são carregadas se você aceitar no aviso de cookies</strong>; recusar não limita nada no site, e você pode mudar a escolha a qualquer momento na <a href="/cookies">Política de Cookies</a>.</p>
+        <p>Guardamos ainda, no seu navegador por 30 dias, os parâmetros <code>utm_*</code> do link pelo qual você chegou e o site de origem (chave <code>orange:lead-source</code>). Essa informação é enviada à Orange apenas junto do cadastro, se você criar uma conta, para sabermos qual divulgação trouxe você; não é compartilhada com a Meta nem com o Google.</p>
+        <p>A lista completa dos cookies, com finalidade e prazo de cada um, está na <a href="/cookies">Política de Cookies</a>.</p>
       </section>
       <section>
         <h2>Pedidos sobre seus dados</h2>

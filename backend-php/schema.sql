@@ -318,6 +318,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `paymentExternalId` VARCHAR(120) NULL,
   `checkoutUrl` VARCHAR(500) NULL,
   `paidAt` DATETIME(3) NULL,
+  `foundersNumber` INTEGER NULL,
   `fulfillment` ENUM('DELIVERY', 'PICKUP') NOT NULL DEFAULT 'PICKUP',
   `pickupPointId` VARCHAR(191) NULL,
   `shippingAddress` TEXT NULL,
@@ -336,7 +337,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `orders_pickupPointId_idx` (`pickupPointId`),
   KEY `orders_userId_idx` (`userId`),
   KEY `orders_customerEmail_idx` (`customerEmail`),
-  KEY `orders_user_created_idx` (`userId`, `createdAt`)
+  KEY `orders_user_created_idx` (`userId`, `createdAt`),
+  UNIQUE KEY `orders_founders_number_key` (`foundersNumber`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `payment_events` (

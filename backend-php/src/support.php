@@ -661,7 +661,7 @@ function orange_ticket_whatsapp(array $admin, string $ticketId, string $method, 
     }
     orange_rate_limit('support:whatsapp', 20, 60);
     $text = array_key_exists('text', $body)
-        ? orange_support_text($body['text'], 'Mensagem do WhatsApp', 2, 1500)
+        ? orange_input_text($body['text'], 'Mensagem do WhatsApp', 2, 1500)
         : orange_ticket_whatsapp_text($ticket, $admin);
     if (!str_contains($text, (string) $ticket['protocol'])) {
         // O protocolo é o que liga a conversa do WhatsApp a este chamado: a mensagem nunca sai sem ele.

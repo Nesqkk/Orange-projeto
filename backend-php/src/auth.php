@@ -581,6 +581,56 @@ function orange_elevate_session(array $user, array $body): never
     orange_json(200, ['elevatedUntil' => orange_iso_date($until)]);
 }
 
+/**
+ * Atualiza o que a própria pessoa pode mudar na conta: nome e WhatsApp.
+ * E-mail e papel não entram aqui — trocar e-mail exige reconfirmação, e papel é do painel.
+ * Enviar null em whatsapp apaga o número guardado.
+ */
+function orange_update_me(array $user, array $body): never
+{
+    orange_auth_rate('profile-update', 20);
+    $allowed = ['name', 'whatsapp'];
+    foreach (array_keys($body) as $key) {
+        if (!in_array($key, $allowed, true)) {
+            orange_fail(400, 'Campo que não pode ser alterado por aqui: ' . $key . '.');
+        }
+    }
+    if ($body === []) {
+        orange_fail(400, 'Envie o nome ou o WhatsApp para atualizar.');
+    }
+
+    $sets = [];
+    $params = [];
+    if (array_key_exists('name', $body)) {
+        // Nome em branco volta a conta para "sem nome": o site trata isso.
+        $name = is_string($body['name']) ? trim($body['name']) : '';
+        if ($name !== '') {
+            $length = orange_text_length($name);
+            if ($length < 2 || $length > 120) {
+                orange_fail(400, 'O nome precisa ter entre 2 e 120 caracteres.');
+            }
+            // Sem caracteres de controle nem quebras de linha num campo de uma linha.
+            $name = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $name) ?? $name;
+            $name = trim((string) preg_replace('/\s{2,}/u', ' ', $name));
+        }
+        $sets[] = 'name = ?';
+        $params[] = $name === '' ? null : $name;
+    }
+    if (array_key_exists('whatsapp', $body)) {
+        $sets[] = 'whatsapp = ?';
+        $params[] = orange_whatsapp_normalize($body['whatsapp']);
+    }
+
+    $sets[] = 'updatedAt = ?';
+    $params[] = orange_now();
+    $params[] = $user['id'];
+    orange_db()->prepare('UPDATE users SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($params);
+    if ($user['role'] === 'ADMIN') {
+        orange_audit($user, 'staff.profile_update', 'user', (string) $user['id'], ['campos' => array_keys($body)]);
+    }
+    orange_json(200, orange_identity(orange_auth_user()));
+}
+
 function orange_auth_route(string $method, string $path): bool
 {
     if ($method === 'GET' && $path === '/api/auth/status') {
@@ -622,6 +672,9 @@ function orange_auth_route(string $method, string $path): bool
     }
     if ($method === 'GET' && $path === '/api/auth/me') {
         orange_json(200, orange_identity(orange_auth_user()));
+    }
+    if ($method === 'PATCH' && $path === '/api/auth/me') {
+        orange_update_me(orange_auth_user(), orange_body());
     }
     if ($method === 'GET' && $path === '/api/auth/admin/me') {
         $user = orange_auth_user(true);

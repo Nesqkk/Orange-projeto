@@ -110,14 +110,6 @@ function orange_staff_password(mixed $value, string $email = '', ?string $name =
     return $value;
 }
 
-function orange_staff_bool(array $body, string $key, string $label): bool
-{
-    if (!is_bool($body[$key] ?? null)) {
-        orange_fail(400, "Envie \"{$label}\" como verdadeiro ou falso.");
-    }
-    return $body[$key];
-}
-
 function orange_staff_create(array $admin, array $body): never
 {
     $name = orange_staff_name($body);
@@ -129,7 +121,7 @@ function orange_staff_create(array $admin, array $body): never
     $password = orange_staff_password($body['password'] ?? null, $email, $name);
     $level = orange_staff_level_input($body['level'] ?? null);
     // Padrão seguro: conta nova da equipe precisa ativar a verificação em duas etapas.
-    $mfaRequired = array_key_exists('mfaRequired', $body) ? orange_staff_bool($body, 'mfaRequired', 'mfaRequired') : true;
+    $mfaRequired = array_key_exists('mfaRequired', $body) ? orange_input_bool($body['mfaRequired'], 'Exigir verificação em duas etapas') : true;
     $permissions = null;
     if ($level !== 'OWNER' && array_key_exists('permissions', $body) && $body['permissions'] !== null) {
         $permissions = orange_clean_permissions($body['permissions']);
@@ -244,7 +236,7 @@ function orange_staff_update(array $admin, string $id, array $body): never
             }
         }
         if (array_key_exists('mfaRequired', $body)) {
-            $mfaRequired = orange_staff_bool($body, 'mfaRequired', 'mfaRequired');
+            $mfaRequired = orange_input_bool($body['mfaRequired'], 'Exigir verificação em duas etapas');
             if ($mfaRequired && $isSelf && !(bool) $target['mfaEnabled']) {
                 orange_fail(409, 'Ative a verificação em duas etapas na sua conta (Segurança) antes de exigir de você mesmo.');
             }

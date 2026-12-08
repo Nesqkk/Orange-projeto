@@ -31,6 +31,7 @@ const kindLabel: Record<string, string> = {
   password_reset: "Redefinição de senha",
   welcome: "Boas-vindas",
   support_reply: "Resposta do atendimento",
+  order_paid: "Pedido pago",
   broadcast: "Comunicado",
   broadcast_test: "Teste de comunicado",
   other: "Outro",

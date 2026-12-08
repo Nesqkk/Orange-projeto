@@ -37,6 +37,7 @@ function orange_mcp_pages(): array
         ['title' => 'Sobre', 'url' => 'https://app.bebaorange.com/sobre', 'description' => 'Apresentação do projeto Orange.'],
         ['title' => 'Contato', 'url' => 'https://app.bebaorange.com/contato', 'description' => 'Canais de atendimento Orange.'],
         ['title' => 'Privacidade', 'url' => 'https://app.bebaorange.com/privacidade', 'description' => 'Informações sobre dados e privacidade.'],
+        ['title' => 'Cookies', 'url' => 'https://app.bebaorange.com/cookies', 'description' => 'Política de cookies: quais são usados, para quê, por quanto tempo e como recusar a medição.'],
         ['title' => 'Termos', 'url' => 'https://app.bebaorange.com/termos', 'description' => 'Condições de uso do site e da conta.'],
     ];
 }

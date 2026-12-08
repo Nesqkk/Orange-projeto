@@ -3,6 +3,37 @@ AddType text/markdown .md
 # .glb.gz: o modelo 3D já comprimido no build (scripts/comprimir-glb.mjs); o garrafa-3d.js descomprime no navegador.
 AddType application/octet-stream .gz
 
+# Proteção básica: sem adivinhar tipo de arquivo, sem abrir o site dentro de outro (clickjacking),
+# sem mandar o endereço completo para outros domínios e sem câmera/microfone/localização.
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=()"
+  # HTTPS obrigatório por 2 anos. Só ligar depois de conferir que todos os subdomínios
+  # de bebaorange.com atendem em HTTPS: includeSubDomains vale para todos eles.
+  Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains"
+  # Impede que uma janela aberta por este site (checkout, login social) manipule a nossa.
+  Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
+
+  # Content-Security-Policy: a lista do que a página pode carregar. Qualquer script,
+  # imagem ou chamada de origem fora desta lista é bloqueada pelo navegador.
+  #   api-app.bebaorange.com  → API (fetch e a foto do produto)
+  #   googletagmanager / google-analytics → GA4, só depois do aceite de cookies
+  #   connect.facebook.net / facebook.com → Pixel da Meta, só depois do aceite
+  #   'unsafe-inline' em script-src: o Next injeta scripts inline de hidratação e a
+  #   home publica JSON-LD inline. Trocar por nonce exigiria renderização no servidor,
+  #   que este site (export estático) não tem.
+  #   As fontes são servidas pelo próprio domínio (next/font), então não há origem externa.
+  #
+  # PARA TESTAR SEM RISCO: troque o nome do cabeçalho por
+  # "Content-Security-Policy-Report-Only". O navegador só reporta no console o que
+  # seria bloqueado, sem bloquear nada. Navegue pela home, /cadastro, /login,
+  # /kit-founders e o painel, confira que o console não acusa bloqueio e então
+  # volte para o nome abaixo.
+  Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://api-app.bebaorange.com https://www.googletagmanager.com https://www.google-analytics.com https://www.facebook.com; connect-src 'self' https://api-app.bebaorange.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests"
+</IfModule>
+
 <IfModule mod_headers.c>
   Header set Link "<https://app.bebaorange.com/llms.txt>; rel=\"alternate\"; type=\"text/plain\", <https://app.bebaorange.com/markdown/home>; rel=\"alternate\"; type=\"text/markdown\", <https://app.bebaorange.com/sitemap.xml>; rel=\"sitemap\""
   Header merge Vary Accept
@@ -33,5 +64,18 @@ AddType application/octet-stream .gz
   </FilesMatch>
   <If "%{REQUEST_URI} =~ m#^/(_next/static|app/_expo/static)/#">
     Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+</IfModule>
+
+# Páginas de conta: fora de qualquer cache e fora dos índices de busca.
+# Fica DEPOIS do bloco de cache acima, senão o "no-cache" do FilesMatch de .html
+# sobrescreveria o "no-store" daqui.
+# /redefinir-senha e /confirmar-email recebem um token na URL; o no-referrer evita
+# que ele vaze para outro site num clique de link externo.
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#^/(login|cadastro|esqueci-senha|redefinir-senha|confirmar-email|admin|central-de-operacoes|kit-founders/pedido)(/|$)#">
+    Header always set X-Robots-Tag "noindex, nofollow, noarchive"
+    Header always set Cache-Control "no-store, max-age=0"
+    Header always set Referrer-Policy "no-referrer"
   </If>
 </IfModule>

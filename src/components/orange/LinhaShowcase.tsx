@@ -5,6 +5,7 @@
 // No page.tsx, importe com dynamic(() => import(...), { ssr: false }): o WebGL só existe no navegador.
 import { useEffect, useRef, useState } from "react";
 import { PRODUTOS, iniciarLinha, type Linha3D, type ProdutoLinha } from "@/lib/linha-3d";
+import { apiFetch } from "@/lib/api";
 
 export default function LinhaShowcase() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -13,11 +14,32 @@ export default function LinhaShowcase() {
   // O 3D monta depois (perto da tela): se a pessoa já trocou de produto, ele já nasce no escolhido.
   const produtoRef = useRef<ProdutoLinha>("copo");
   const [falhou, setFalhou] = useState(false);
-  // Os números saem pela ordem de compra. Quantos já foram vendidos vem da variável NEXT_PUBLIC_FOUNDERS_VENDIDOS.
-  const vendidos = Math.min(1000, Math.max(0, Number(process.env.NEXT_PUBLIC_FOUNDERS_VENDIDOS) || 0));
-  const esgotado = vendidos >= 1000;
-  const numero = esgotado ? 1000 : vendidos + 1;
+  // Os números saem pela ordem de pagamento confirmado. O próximo número livre vem da API (vendas reais);
+  // NEXT_PUBLIC_FOUNDERS_VENDIDOS só vale até a resposta chegar ou se a API estiver fora.
+  const vendidosBuild = Math.min(1000, Math.max(0, Number(process.env.NEXT_PUBLIC_FOUNDERS_VENDIDOS) || 0));
+  const [vendas, setVendas] = useState<{ proximo: number; esgotado: boolean }>({ proximo: vendidosBuild + 1, esgotado: vendidosBuild >= 1000 });
+  const esgotado = vendas.esgotado;
+  const numero = Math.min(vendas.proximo, 1000);
   const numeroTexto = String(numero).padStart(4, "0");
+  const numeroRef = useRef(numero);
+  numeroRef.current = numero;
+
+  useEffect(() => {
+    let ativo = true;
+    apiFetch("/api/products/kit-founders", { cache: "no-store" })
+      .then(async (resposta) => {
+        if (!resposta.ok) return;
+        const { product } = await resposta.json() as { product: { nextNumber?: number; soldOut?: boolean; stockLimit?: number | null } };
+        if (!ativo || typeof product.nextNumber !== "number") return;
+        const limite = product.stockLimit ?? 1000;
+        setVendas({ proximo: product.nextNumber, esgotado: !!product.soldOut || product.nextNumber > limite });
+      })
+      .catch(() => undefined);
+    return () => { ativo = false; };
+  }, []);
+
+  // O número gravado no copo 3D acompanha o número da página (se o 3D já montou com o número antigo).
+  useEffect(() => { linhaRef.current?.numero(numero); }, [numero]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -27,7 +49,7 @@ export default function LinhaShowcase() {
     let ocioso = 0;
     const montar = () => {
       try {
-        linhaRef.current = iniciarLinha(canvas, { produto: produtoRef.current, cor: "preto", numero });
+        linhaRef.current = iniciarLinha(canvas, { produto: produtoRef.current, cor: "preto", numero: numeroRef.current });
       } catch {
         setFalhou(true);
       }

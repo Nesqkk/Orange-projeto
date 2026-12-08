@@ -81,39 +81,9 @@ function orange_support_settings(bool $refresh = false): array
     return $cache = $settings;
 }
 
-function orange_support_bool(mixed $value, string $label): bool
-{
-    if (!is_bool($value)) {
-        orange_fail(400, "{$label}: envie verdadeiro ou falso.");
-    }
-    return $value;
-}
-
-function orange_support_int(mixed $value, string $label, int $min, int $max): int
-{
-    if (!is_int($value) && !(is_string($value) && preg_match('/^\d+$/', $value) === 1)) {
-        orange_fail(400, "{$label}: informe um número inteiro.");
-    }
-    $number = (int) $value;
-    if ($number < $min || $number > $max) {
-        orange_fail(400, "{$label}: use um valor entre {$min} e {$max}.");
-    }
-    return $number;
-}
-
-function orange_support_text(mixed $value, string $label, int $min, int $max): string
-{
-    $text = is_string($value) ? trim($value) : '';
-    $length = orange_text_length($text);
-    if ($length < $min || $length > $max) {
-        orange_fail(400, "{$label}: use entre {$min} e {$max} caracteres.");
-    }
-    return $text;
-}
-
 function orange_support_whatsapp_template(mixed $value): string
 {
-    $text = orange_support_text($value, 'Mensagem do WhatsApp', 10, 1500);
+    $text = orange_input_text($value, 'Mensagem do WhatsApp', 10, 1500);
     if (!str_contains($text, '{protocolo}')) {
         orange_fail(400, 'Mensagem do WhatsApp: inclua {protocolo}, é ele que liga a conversa ao chamado.');
     }
@@ -125,19 +95,19 @@ function orange_support_save_settings(array $admin, array $body): array
     $changes = [];
     foreach ($body as $key => $value) {
         $changes[$key] = match ($key) {
-            'botEnabled' => orange_support_bool($value, 'Bot ligado'),
-            'outOfHoursAutoReply' => orange_support_bool($value, 'Aviso fora do horário'),
-            'autoAssignOnReply' => orange_support_bool($value, 'Assumir ao responder'),
-            'whatsappEnabled' => orange_support_bool($value, 'Atendimento pelo WhatsApp'),
-            'emailNotifyEnabled' => orange_support_bool($value, 'Avisar o cliente por e-mail'),
+            'botEnabled' => orange_input_bool($value, 'Bot ligado'),
+            'outOfHoursAutoReply' => orange_input_bool($value, 'Aviso fora do horário'),
+            'autoAssignOnReply' => orange_input_bool($value, 'Assumir ao responder'),
+            'whatsappEnabled' => orange_input_bool($value, 'Atendimento pelo WhatsApp'),
+            'emailNotifyEnabled' => orange_input_bool($value, 'Avisar o cliente por e-mail'),
             'whatsappTemplate' => orange_support_whatsapp_template($value),
-            'botName' => orange_support_text($value, 'Nome do bot', 2, 40),
+            'botName' => orange_input_text($value, 'Nome do bot', 2, 40),
             'greeting', 'followUpMessage', 'noMatchMessage', 'handoffMessage', 'resolvedMessage', 'outOfHoursMessage'
-                => orange_support_text($value, ORANGE_SUPPORT_TEXT_FIELDS[$key], 2, 1000),
-            'handoffKeywords' => orange_support_text($value, 'Palavras para chamar a equipe', 0, 500),
-            'confirmKeywords' => orange_support_text($value, 'Palavras de "resolveu"', 0, 500),
-            'maxBotReplies' => orange_support_int($value, 'Respostas do bot por conversa', 1, 10),
-            'autoCloseDays' => orange_support_int($value, 'Encerrar resolvidos após', 0, 90),
+                => orange_input_text($value, ORANGE_SUPPORT_TEXT_FIELDS[$key], 2, 1000),
+            'handoffKeywords' => orange_input_text($value, 'Palavras para chamar a equipe', 0, 500),
+            'confirmKeywords' => orange_input_text($value, 'Palavras de "resolveu"', 0, 500),
+            'maxBotReplies' => orange_input_int($value, 'Respostas do bot por conversa', 1, 10),
+            'autoCloseDays' => orange_input_int($value, 'Encerrar resolvidos após', 0, 90),
             'hours' => orange_pickup_normalize_hours($value),
             default => orange_fail(400, 'Configuração desconhecida: ' . $key . '.'),
         };
@@ -368,22 +338,22 @@ function orange_support_intent_input(array $body, ?array $current): array
 {
     $input = [];
     if ($current === null || array_key_exists('title', $body)) {
-        $input['title'] = orange_support_text($body['title'] ?? null, 'Título', 2, 120);
+        $input['title'] = orange_input_text($body['title'] ?? null, 'Título', 2, 120);
     }
     if ($current === null || array_key_exists('keywords', $body)) {
-        $input['keywords'] = orange_support_text($body['keywords'] ?? null, 'Palavras-chave', 2, 1000);
+        $input['keywords'] = orange_input_text($body['keywords'] ?? null, 'Palavras-chave', 2, 1000);
         if (orange_support_keywords($input['keywords']) === []) {
             orange_fail(400, 'Palavras-chave: informe pelo menos uma, separadas por vírgula.');
         }
     }
     if ($current === null || array_key_exists('answer', $body)) {
-        $input['answer'] = orange_support_text($body['answer'] ?? null, 'Resposta', 2, 2000);
+        $input['answer'] = orange_input_text($body['answer'] ?? null, 'Resposta', 2, 2000);
     }
     if (array_key_exists('active', $body)) {
-        $input['active'] = orange_support_bool($body['active'], 'Ativa') ? 1 : 0;
+        $input['active'] = orange_input_bool($body['active'], 'Ativa') ? 1 : 0;
     }
     if (array_key_exists('sortOrder', $body)) {
-        $input['sortOrder'] = orange_support_int($body['sortOrder'], 'Ordem', 0, 10000);
+        $input['sortOrder'] = orange_input_int($body['sortOrder'], 'Ordem', 0, 10000);
     }
     return $input;
 }
@@ -403,10 +373,10 @@ function orange_support_quick_input(array $body, ?array $current): array
 {
     $input = [];
     if ($current === null || array_key_exists('title', $body)) {
-        $input['title'] = orange_support_text($body['title'] ?? null, 'Título', 2, 80);
+        $input['title'] = orange_input_text($body['title'] ?? null, 'Título', 2, 80);
     }
     if ($current === null || array_key_exists('content', $body)) {
-        $input['content'] = orange_support_text($body['content'] ?? null, 'Texto', 2, 4000);
+        $input['content'] = orange_input_text($body['content'] ?? null, 'Texto', 2, 4000);
     }
     if (array_key_exists('shortcut', $body)) {
         $shortcut = orange_support_normalize(is_string($body['shortcut']) ? $body['shortcut'] : '');
@@ -417,7 +387,7 @@ function orange_support_quick_input(array $body, ?array $current): array
         $input['shortcut'] = $shortcut === '' ? null : $shortcut;
     }
     if (array_key_exists('sortOrder', $body)) {
-        $input['sortOrder'] = orange_support_int($body['sortOrder'], 'Ordem', 0, 10000);
+        $input['sortOrder'] = orange_input_int($body['sortOrder'], 'Ordem', 0, 10000);
     }
     return $input;
 }
@@ -425,6 +395,10 @@ function orange_support_quick_input(array $body, ?array $current): array
 /** CRUD simples das duas tabelas de textos (intents e respostas rápidas). */
 function orange_support_text_table_write(array $admin, string $method, string $table, ?string $id, array $body): never
 {
+    // O nome da tabela entra direto no SQL: só estas duas são aceitas (nunca vem do navegador).
+    if (!in_array($table, ['support_bot_intents', 'support_quick_replies'], true)) {
+        throw new LogicException('Tabela não permitida: ' . $table);
+    }
     $isIntent = $table === 'support_bot_intents';
     $db = orange_db();
     $current = null;
@@ -623,7 +597,7 @@ function orange_support_admin_route(string $method, string $path): bool
     if ($path === '/api/admin/support/bot/test' && $method === 'POST') {
         orange_require_permission('support.configure');
         $body = orange_body();
-        $text = orange_support_text($body['text'] ?? null, 'Mensagem de teste', 1, 4000);
+        $text = orange_input_text($body['text'] ?? null, 'Mensagem de teste', 1, 4000);
         $settings = orange_support_settings();
         $decision = orange_support_bot_decide($settings, $text, (bool) ($body['first'] ?? true), 0, 'Ana');
         $decision['messages'] = array_map(static fn(string $message): string => str_replace('{protocolo}', 'AT-261129-EX3M', $message), $decision['messages']);

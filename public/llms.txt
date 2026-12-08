@@ -8,6 +8,7 @@
 - [Sobre](https://app.bebaorange.com/sobre): contexto do projeto e das informações demonstrativas.
 - [Contato](https://app.bebaorange.com/contato): atendimento por e-mail e Central de Operações.
 - [Privacidade](https://app.bebaorange.com/privacidade): uso de dados nas funções de conta e suporte.
+- [Cookies](https://app.bebaorange.com/cookies): lista dos cookies, finalidade, prazo e como recusar a medição.
 - [Termos](https://app.bebaorange.com/termos): condições de uso e esclarecimento sobre conteúdo demonstrativo.
 - [Representação Markdown da página inicial](https://app.bebaorange.com/markdown/home): conteúdo principal em Markdown.
 

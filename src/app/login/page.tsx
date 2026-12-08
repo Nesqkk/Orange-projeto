@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { LoginScreen } from "@/components/login-screen";
 
 export const metadata: Metadata = {
-  title: "Entrar | Beba Orange",
+  title: "Entrar",
   robots: { index: false, follow: false },
 };
 

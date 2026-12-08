@@ -2,9 +2,17 @@ import type { Metadata } from "next";
 import SiteInfoPage from "@/components/site-info-page";
 
 export const metadata: Metadata = {
-  title: "Sobre a Orange",
+  title: "Sobre",
   description: "Conheça o projeto e o conceito da Orange.",
   alternates: { canonical: "/sobre" },
+  openGraph: {
+    title: "Sobre a Orange",
+    description: "Conheça o projeto e o conceito da Orange.",
+    url: "/sobre",
+    siteName: "Orange",
+    locale: "pt_BR",
+    type: "article",
+  },
 };
 
 export default function AboutPage() {

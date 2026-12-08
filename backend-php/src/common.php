@@ -153,9 +153,68 @@ function orange_body(): array
     return $body;
 }
 
+/** Campo de texto do corpo, sem espaços nas pontas; ausente ou de outro tipo vira ''. */
 function orange_string(array $body, string $key): string
 {
     return isset($body[$key]) && is_string($body[$key]) ? trim($body[$key]) : '';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Validação de entrada: nada que vem do navegador é confiável. Estes helpers recusam com 400 e uma
+// mensagem que o painel mostra direto para a pessoa ("{rótulo}: ...").
+// ---------------------------------------------------------------------------------------------
+
+/** Verdadeiro/falso estrito: só aceita booleano JSON (nada de "1", "sim" ou 1). */
+function orange_input_bool(mixed $value, string $label): bool
+{
+    if (!is_bool($value)) {
+        orange_fail(400, "{$label}: envie verdadeiro ou falso.");
+    }
+    return $value;
+}
+
+/** Inteiro dentro do intervalo; aceita também texto só com dígitos ("12"), comum em formulários. */
+function orange_input_int(mixed $value, string $label, int $min, int $max): int
+{
+    if (!is_int($value) && !(is_string($value) && preg_match('/^\d+$/', $value) === 1)) {
+        orange_fail(400, "{$label}: informe um número inteiro.");
+    }
+    $number = (int) $value;
+    if ($number < $min || $number > $max) {
+        orange_fail(400, "{$label}: use um valor entre {$min} e {$max}.");
+    }
+    return $number;
+}
+
+/** Texto com tamanho mínimo e máximo contado em caracteres (não em bytes), sem espaços nas pontas. */
+function orange_input_text(mixed $value, string $label, int $min, int $max): string
+{
+    $text = is_string($value) ? trim($value) : '';
+    $length = orange_text_length($text);
+    if ($length < $min || $length > $max) {
+        orange_fail(400, "{$label}: use entre {$min} e {$max} caracteres.");
+    }
+    return $text;
+}
+
+/**
+ * Roda $work numa transação: confirma se tudo der certo; se qualquer coisa falhar (inclusive um
+ * orange_fail lá dentro), desfaz tudo e relança o mesmo erro. Devolve o que $work devolver.
+ */
+function orange_transaction(callable $work): mixed
+{
+    $db = orange_db();
+    $db->beginTransaction();
+    try {
+        $result = $work($db);
+        $db->commit();
+        return $result;
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $error;
+    }
 }
 
 function orange_uuid(): string
@@ -242,6 +301,20 @@ function orange_identity(array $user): array
         'name' => $user['name'],
         'mfaEnabled' => (bool) $user['mfaEnabled'],
     ];
+    // Campos que a tela "Minha conta" usa. Ficam com ?? porque orange_identity também
+    // recebe linhas de consultas mais enxutas, que não trazem todas as colunas.
+    if (array_key_exists('whatsapp', $user)) {
+        $identity['whatsapp'] = $user['whatsapp'];
+        $identity['whatsappLabel'] = function_exists('orange_whatsapp_label')
+            ? orange_whatsapp_label($user['whatsapp'] === null ? null : (string) $user['whatsapp'])
+            : null;
+    }
+    if (array_key_exists('emailVerified', $user)) {
+        $identity['emailVerified'] = (bool) $user['emailVerified'];
+    }
+    if (array_key_exists('createdAt', $user)) {
+        $identity['createdAt'] = orange_iso_date($user['createdAt'] === null ? null : (string) $user['createdAt']);
+    }
     if ($user['role'] === 'ADMIN' && function_exists('orange_staff_permissions')) {
         // O painel usa isso para esconder o que a conta não pode acessar (a API checa de novo em cada rota).
         $identity['adminLevel'] = ($user['adminLevel'] ?? null) ?: 'OWNER';
@@ -332,8 +405,8 @@ function orange_auth_user(bool $adminOnly = false): array
         orange_fail(401, 'Sessão inválida ou expirada.');
     }
     $statement = orange_db()->prepare(
-        'SELECT u.id, u.email, u.name, u.role, u.adminLevel, u.permissions, u.disabledAt, u.mfaEnabled,
-                u.mustChangePassword, u.mfaRequired, u.lastLoginAt, u.createdAt, u.createdBy,
+        'SELECT u.id, u.email, u.name, u.whatsapp, u.emailVerified, u.role, u.adminLevel, u.permissions,
+                u.disabledAt, u.mfaEnabled, u.mustChangePassword, u.mfaRequired, u.lastLoginAt, u.createdAt, u.createdBy,
                 s.id AS sessionId, s.expiresAt, s.elevatedUntil
          FROM auth_sessions s JOIN users u ON u.id = s.userId
          WHERE s.tokenHash = ? LIMIT 1',

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import SiteInfoPage from "@/components/site-info-page";
 import { KitFoundersOrders } from "@/components/kit-founders-orders";
 
-export const metadata: Metadata = { title: "Meus pedidos | Beba Orange", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Meus pedidos", robots: { index: false, follow: false, nocache: true } };
 
 export default function KitFoundersOrdersPage() {
   return (

@@ -11,6 +11,8 @@ import { useRevelarAoRolar } from "@/lib/use-revelar-ao-rolar";
 import { useInclinacao3D } from "@/lib/use-inclinacao-3d";
 import { useNumerosQueContam } from "@/lib/use-numeros-que-contam";
 import { useBotoesMagneticos } from "@/lib/use-botoes-magneticos";
+import { useCarrosselSnap } from "@/lib/use-carrossel-snap";
+import { planos } from "@/lib/planos";
 
 // Garrafa 3D só no navegador (WebGL). Enquanto carrega, o espaço fica vazio e a entrada enche a garrafa.
 const WebMcpTools = dynamic(() => import("@/components/webmcp-tools"), { ssr: false });
@@ -20,12 +22,9 @@ const GarrafaHero = dynamic(() => import("@/components/orange/GarrafaHero"), { s
 const GarrafaMontagem = dynamic(() => import("@/components/orange/GarrafaMontagem"), { ssr: false });
 const LinhaShowcase = dynamic(() => import("@/components/orange/LinhaShowcase"), { ssr: false });
 
-// Os valores são fictícios e servem somente como exemplo visual.
-const plans = [
-  { name: "Gominho", amount: "R$ 19,90", detail: "/ mês", description: "Pra começar no ritmo da laranja.", perks: ["2 sucos por mês", "15% de cashback", "Suco 100% natural"], featured: false },
-  { name: "Orange+", amount: "R$ 49,90", detail: "/ mês", description: "O máximo de Orange na sua rotina.", perks: ["Até 11 refis por mês", "15% de cashback nas compras", "Garrafa retornável"], featured: true },
-  { name: "Citrus", amount: "R$ 39,90", detail: "/ mês", description: "Frescor toda semana, sem pensar.", perks: ["Até 7 refis por mês", "15% de cashback nas compras", "Garrafa retornável"], featured: false },
-];
+// O catálogo vive em src/lib/planos.ts: a home e a tela de cadastro leem o mesmo dado,
+// então o nome e o preço do plano escolhido não se perdem no caminho até criar a conta.
+const plans = planos;
 
 type StoryCard = {
   number: string;
@@ -128,6 +127,8 @@ export default function Home() {
   const siteRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const planosRef = useRef<HTMLElement>(null);
+  // Carrossel dos planos no celular (no desktop os três cards aparecem juntos).
+  const { trilhaRef: planosTrilhaRef, ativo: planoAtivo, irPara: irParaPlano } = useCarrosselSnap(plans.length);
   const [cardsSaindo, setCardsSaindo] = useState<CardSaindo[]>([]);
   const vooId = useRef(0);
   const arrasto = useRef<{ inicioX: number; dx: number; ultimoX: number; ultimoT: number; velocidade: number } | null>(null);
@@ -344,20 +345,54 @@ export default function Home() {
           <h2 data-reveal>Seu próximo gole<br /><span>começa aqui.</span></h2>
           <p data-reveal>Sem complicação. Escolha o formato que combina com você.</p>
         </div>
-        <div className="plans-grid">
+        {/* No celular a grade vira carrossel: os cards ficam lado a lado e a pessoa
+            arrasta, em vez de rolar três cards empilhados. A rolagem é nativa
+            (scroll-snap no CSS); o hook só acende o indicador e leva até o card. */}
+        {/* O data-reveal fica na trilha, não em cada card: no celular os cards 2 e 3
+            nascem fora da tela e o IntersectionObserver nunca os revelaria, deixando-os
+            invisíveis para sempre. Revelando a trilha inteira, os três entram juntos. */}
+        <div className="plans-grid" data-reveal ref={planosTrilhaRef}>
           {plans.map((plan, index) => (
-            <article className={`plan-card ${plan.featured ? "featured" : ""}`} key={plan.name} data-reveal data-tilt>
+            <article className={`plan-card ${plan.featured ? "featured" : ""}`} key={plan.slug} data-tilt>
               {plan.featured && <div className="popular-tag"><Sparkles size={13} aria-hidden="true" /> O MAIS ESCOLHIDO</div>}
               <div className="plan-topline"><span>{plan.name}</span><span>0{index + 1}</span></div>
               <p className="plan-description">{plan.description}</p>
               <div className="plan-price"><span data-count>{plan.amount}</span><small>{plan.detail}</small></div>
               <div className="plan-divider" />
               <ul>{plan.perks.map((perk) => <li key={perk}><Check size={15} aria-hidden="true" />{perk}</li>)}</ul>
-              <a className={plan.featured ? "button button-orange plan-button" : "button button-outline plan-button"} href={`mailto:oi@orange.com.br?subject=${encodeURIComponent(`Quero conhecer o plano ${plan.name}`)}`}>
-                Tenho interesse <ArrowRight size={16} aria-hidden="true" />
+              <a
+                className={plan.featured ? "button button-orange plan-button" : "button button-outline plan-button"}
+                href={`/cadastro?plano=${plan.slug}`}
+              >
+                Assinar {plan.name} <ArrowRight size={16} aria-hidden="true" />
+              </a>
+              <a className="plan-link" href={`mailto:oi@orange.com.br?subject=${encodeURIComponent(`Dúvida sobre o plano ${plan.name}`)}`}>
+                Tenho uma dúvida
               </a>
             </article>
           ))}
+        </div>
+
+        {/* Indicador só no celular (escondido por CSS no desktop, onde os três cards aparecem juntos). */}
+        <div className="plans-dots morphing-dots" aria-hidden={plans.length < 2}>
+          <button type="button" onClick={() => irParaPlano(Math.max(0, planoAtivo - 1))} aria-label="Plano anterior">
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <div className="morphing-dots-list">
+            {plans.map((plan, index) => (
+              <button
+                type="button"
+                key={plan.slug}
+                className={index === planoAtivo ? "morphing-dot active" : "morphing-dot"}
+                onClick={() => irParaPlano(index)}
+                aria-label={`Ver o plano ${plan.name}`}
+                aria-current={index === planoAtivo ? "true" : undefined}
+              />
+            ))}
+          </div>
+          <button type="button" onClick={() => irParaPlano(Math.min(plans.length - 1, planoAtivo + 1))} aria-label="Próximo plano">
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
         </div>
       </section>
 
@@ -501,6 +536,7 @@ export default function Home() {
             <a href="/sobre">Sobre</a>
             <a href="/contato">Contato</a>
             <a href="/privacidade">Privacidade</a>
+            <a href="/cookies">Cookies</a>
             <a href="/termos">Termos</a>
             <a href="#inicio">Voltar ao topo ↑</a>
           </div>
