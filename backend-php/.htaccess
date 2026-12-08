@@ -1,6 +1,17 @@
 Options -Indexes
 RewriteEngine On
 
+# Aqui, e não no index.php, porque assim vale também para as respostas que o PHP não gera:
+# os 403 dos arquivos bloqueados abaixo e as imagens de e-mail.
+# O site já manda HSTS; sem isto a API ficava de fora, e é nela que a senha é enviada.
+# O navegador ignora este cabeçalho quando a resposta vem por HTTP, então não afeta o ambiente local.
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "no-referrer"
+</IfModule>
+
 <FilesMatch "^(README\.md|config\.php|config\.example\.php|schema\.sql|seed-admin\.php|\.env.*)$">
   Require all denied
 </FilesMatch>

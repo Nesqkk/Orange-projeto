@@ -56,6 +56,15 @@ flowchart LR
 
 ## ✨ Novidades
 
+### Dezembro de 2026
+
+- **Planos lado a lado no celular.** A grade dos planos virou carrossel com rolagem nativa (scroll-snap) e indicador: os cards ficam um ao lado do outro e o próximo aparece pela borda, em vez de três cards empilhados. O catálogo saiu da página e virou [`src/lib/planos.ts`](src/lib/planos.ts).
+- **"Assinar" leva para o cadastro.** O botão do plano abria o app de e-mail; agora vai para `/cadastro?plano=<slug>` e a tela de cadastro mostra o plano escolhido. A escolha fica guardada no aparelho e reaparece na área do cliente.
+- **Área do cliente em três abas.** Atendimento, **Meus pedidos** (`GET /api/orders/mine`) e **Minha conta** (nome e WhatsApp em `PATCH /api/auth/me`, troca de senha, MFA, reenvio da confirmação de e-mail e um resumo do que falta para a conta ficar completa). No celular a lista de chamados e a conversa se alternam, como num app de mensagens.
+- **Sem o suco derramando no celular.** A camada laranja que cobre a tela inteira antes dos planos agora só roda em tela grande, e ganhou uma trava de tempo para nunca deixar a seção invisível se os eventos da animação não vierem.
+- **Cookies e LGPD.** Página [`/cookies`](src/app/cookies/page.tsx) com as tabelas por categoria, aviso de consentimento e preferências. O GA4 e o Pixel da Meta só carregam depois do aceite.
+- **Cabeçalhos de segurança e SEO.** CSP, HSTS, COOP e `noindex` nas páginas de conta no [`public/.htaccess`](public/.htaccess); `title` com modelo, Open Graph por página e imagem de compartilhamento gerada no build.
+
 ### Novembro de 2026
 
 - **E-mails dentro das regras da ANVISA.** O pôster de boas-vindas foi refeito e os textos dos e-mails não dizem mais "sem açúcar", "100% suco natural" nem "sem conservante", porque o produto tem colágeno. O HTML que gera o pôster fica em [`backend-php/email-assets/`](backend-php/email-assets/).
@@ -176,7 +185,9 @@ Base: `https://api-app.bebaorange.com`
 | `POST` | `/api/auth/email/verify` · `/email/resend` | Confirmar e-mail / reenviar link |
 | `POST` | `/api/auth/login` · `/logout` | Entrar / sair |
 | `GET` | `/api/auth/me` | Sessão atual |
+| `PATCH` | `/api/auth/me` | Cliente edita o próprio nome e WhatsApp (tela "Minha conta") |
 | `POST` | `/api/auth/password/forgot` · `/reset` | Redefinir senha |
+| `POST` | `/api/auth/password/change` | Trocar a senha com a sessão aberta (derruba as outras sessões) |
 | `POST` | `/api/auth/mfa/setup` · `/enable` · `/disable` · `/verify-login` | MFA |
 | `GET` | `/api/auth/oauth/providers` · `/oauth/google` | Login com Google |
 | `GET` `POST` | `/api/support/tickets` | Chamados do cliente |
@@ -196,7 +207,11 @@ Base: `https://api-app.bebaorange.com`
 
 </details>
 
-**Segurança:** senhas com `password_hash`, sessão em cookie `HttpOnly`, CORS limitado ao site, limite de tentativas no banco, OAuth com state, nonce e PKCE, e `src/`, `logs/` e `migrations/` bloqueados na web.
+**Segurança:** senhas com `password_hash`, sessão em cookie `HttpOnly` com `SameSite=Lax`, CORS limitado ao site, limite de tentativas por IP no banco, OAuth com state, nonce e PKCE, e `src/`, `logs/`, `tests/` e `migrations/` bloqueados na web. A API também manda HSTS, `nosniff`, `X-Frame-Options: DENY` e `Referrer-Policy: no-referrer` em toda resposta (no `.htaccess`, para valer também nos 403).
+
+`POST`, `PATCH` e `DELETE` exigem o cabeçalho `Origin` igual a `FRONTEND_URL` — **ausente também é recusado** (403 `Origem não autorizada`). Como a API fica em outro subdomínio, todo pedido do site é cross-origin e o navegador sempre manda o cabeçalho. Duas rotas ficam fora, porque não vêm de navegador e se autenticam sozinhas: `POST /api/payments/webhook` (assinatura HMAC do gateway) e `/api/email/unsubscribe` (token assinado no link). Ao integrar um novo gateway ou chamar a API por script, mande `Origin` ou acrescente a rota a essa lista em `index.php`.
+
+Resposta de erro 500 traz só um código aleatório (`código 19802C`). O motivo real — linha do arquivo, código do MySQL, mensagem do PDO — fica no log privado em `orange-api-logs/`, acima do `public_html`, na mesma linha daquele código. Peça o código à pessoa e procure por ele no log.
 
 ---
 
@@ -255,7 +270,7 @@ Get-ChildItem backend-php -Filter *.php -Recurse | ForEach-Object { php -l $_.Fu
 
 As prioridades ficam no Notion, em **Orange · Prioridades de programação**, ordenadas pelo impacto em vender logo.
 
-- [ ] Erro do site ao abrir no celular
+- [ ] Erro do site ao abrir no celular — conferir no aparelho depois dos ajustes de celular (planos em carrossel, suco derramando desligado no celular, títulos que não cortam mais) e, se ainda houver erro, anotar o que aparece no console
 - [ ] Textos do site e planos novos (Campus, Plano 8, Plano 12, avulso) sem termos proibidos
 - [ ] Pré-venda do Kit Founders com Pix/cartão
 - [ ] Ativar Meta Pixel e GA4 com os IDs reais e aviso de cookies

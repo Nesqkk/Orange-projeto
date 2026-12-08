@@ -9,6 +9,7 @@
 /.next/
 /out/
 /node_modules/
+backend/.env
 backend/node_modules/
 backend/dist/
 frontend/node_modules/
@@ -19,3 +20,8 @@ frontend/out/
 
 # Gerado no prebuild (scripts/comprimir-glb.mjs)
 /public/*.glb.gz
+
+# Ferramentas locais, não fazem parte do site: skills instaladas por npx/plugins
+# (.agents/skills/orquestra é outro projeto inteiro) e o Claude Code deste PC.
+/.agents/
+/.claude/skills/
