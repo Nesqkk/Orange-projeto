@@ -315,6 +315,17 @@ function orange_identity(array $user): array
     if (array_key_exists('createdAt', $user)) {
         $identity['createdAt'] = orange_iso_date($user['createdAt'] === null ? null : (string) $user['createdAt']);
     }
+    // Exclusão marcada pela própria pessoa (src/account.php). Vai para a tela porque é o
+    // único jeito de ela saber que o prazo está correndo — e de poder cancelar.
+    if (array_key_exists('deletionScheduledAt', $user)) {
+        $identity['deletionScheduledAt'] = orange_iso_date($user['deletionScheduledAt'] === null ? null : (string) $user['deletionScheduledAt']);
+        $identity['deletionDaysLeft'] = function_exists('orange_deletion_days_left')
+            ? orange_deletion_days_left($user['deletionScheduledAt'] === null ? null : (string) $user['deletionScheduledAt'])
+            : 0;
+    }
+    if (array_key_exists('termsAcceptedAt', $user)) {
+        $identity['termsAcceptedAt'] = orange_iso_date($user['termsAcceptedAt'] === null ? null : (string) $user['termsAcceptedAt']);
+    }
     if ($user['role'] === 'ADMIN' && function_exists('orange_staff_permissions')) {
         // O painel usa isso para esconder o que a conta não pode acessar (a API checa de novo em cada rota).
         $identity['adminLevel'] = ($user['adminLevel'] ?? null) ?: 'OWNER';
@@ -407,6 +418,7 @@ function orange_auth_user(bool $adminOnly = false): array
     $statement = orange_db()->prepare(
         'SELECT u.id, u.email, u.name, u.whatsapp, u.emailVerified, u.role, u.adminLevel, u.permissions,
                 u.disabledAt, u.mfaEnabled, u.mustChangePassword, u.mfaRequired, u.lastLoginAt, u.createdAt, u.createdBy,
+                u.termsAcceptedAt, u.deletionRequestedAt, u.deletionScheduledAt,
                 s.id AS sessionId, s.expiresAt, s.elevatedUntil
          FROM auth_sessions s JOIN users u ON u.id = s.userId
          WHERE s.tokenHash = ? LIMIT 1',
@@ -424,6 +436,13 @@ function orange_auth_user(bool $adminOnly = false): array
         $delete = orange_db()->prepare('DELETE FROM auth_sessions WHERE id = ?');
         $delete->execute([$user['sessionId']]);
         orange_fail(403, 'Esta conta está bloqueada. Fale com a equipe Orange.');
+    }
+    // Exclusão vencida: cumpre agora. Sem isto, uma sessão aberta antes da data
+    // continuaria valendo depois dela até o cron passar. Apagar a conta derruba a
+    // sessão pela chave estrangeira, então a resposta é 401, como para sessão expirada.
+    if (function_exists('orange_account_deletion_due') && orange_account_deletion_due($user)) {
+        orange_purge_account(orange_db(), (string) $user['id']);
+        orange_fail(401, 'Sessão inválida ou expirada.');
     }
     if ($adminOnly && $user['role'] !== 'ADMIN') {
         orange_fail(401, 'Acesso restrito à equipe Orange.');

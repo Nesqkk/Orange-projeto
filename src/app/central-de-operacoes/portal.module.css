@@ -365,6 +365,18 @@
 .fieldRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .field { display: grid; align-content: start; gap: 7px; }
 
+/* Exclusão da conta. Vermelho, e não laranja como os outros avisos: é a única ação da
+   área do cliente que não dá para desfazer depois do prazo, e a cor não deve ser a
+   mesma de "confirme seu e-mail". O texto diz o mesmo sem depender de ver a cor. */
+.deleteAlert { border: 1px solid #e0604a66; background: #e0604a12; }
+.deleteAlert > svg { color: #ef7a62; }
+.deletePanel { padding: 22px 24px; border-color: #e0604a3d; }
+.deletePanel > p { margin: 12px 0 0; color: #9c958d; font-size: 12px; line-height: 1.65; }
+.deletePanel > p strong { color: #e8e3dc; }
+.deletePanel .securityTop h2 { color: #ef7a62; }
+.deletePanel .accountForm { margin-top: 16px; }
+.deleteFinePrint { color: #857e76 !important; font-size: 11px !important; }
+
 @media (max-width: 760px) {
   /* A ação do cabeçalho desce para baixo do título em vez de apertar as duas. */
   .panelHeader { flex-wrap: wrap; }

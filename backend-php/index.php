@@ -59,6 +59,7 @@ require_once __DIR__ . '/src/permissions.php';
 require_once __DIR__ . '/src/audit.php';
 require_once __DIR__ . '/src/mailer.php';
 require_once __DIR__ . '/src/auth.php';
+require_once __DIR__ . '/src/account.php';
 require_once __DIR__ . '/src/oauth.php';
 require_once __DIR__ . '/src/support.php';
 require_once __DIR__ . '/src/support-bot.php';
@@ -111,6 +112,7 @@ try {
         orange_json(200, ['status' => 'ok', 'database' => 'connected']);
     }
     orange_auth_route($method, $path);
+    orange_account_route($method, $path);
     orange_support_route($method, $path);
     orange_support_admin_route($method, $path);
     orange_admin_overview($method, $path);

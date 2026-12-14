@@ -25,3 +25,6 @@ frontend/out/
 # (.agents/skills/orquestra é outro projeto inteiro) e o Claude Code deste PC.
 /.agents/
 /.claude/skills/
+
+# Cópia temporária usada para um deploy intermediário (nunca versionada).
+/.deploy-temp/

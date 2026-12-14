@@ -29,7 +29,15 @@ function MarcaApple() {
 
 // Entrar ou criar conta com Google e Apple, no topo do painel. O backend decide se cada um está ativo
 // (/api/auth/oauth/providers); um que ainda não foi configurado avisa em vez de levar a uma página de erro.
-export function SocialLoginButtons({ mode = "login" }: { mode?: "login" | "register" }) {
+//
+// `bloqueado` é usado no cadastro enquanto o aceite das políticas não está marcado: criar
+// conta pelo Google é criar conta, então passa pela mesma porta. O clique é interrompido
+// aqui, antes de sair do site, porque depois do redirecionamento não há como voltar atrás.
+export function SocialLoginButtons({
+  mode = "login",
+  bloqueado = false,
+  onBloqueado,
+}: { mode?: "login" | "register"; bloqueado?: boolean; onBloqueado?: () => void }) {
   const [providers, setProviders] = useState<Providers | null>(null);
   const [aviso, setAviso] = useState("");
   // Origem do lead (UTM/site) vai na URL do Google; montada só no navegador para não quebrar a hidratação.
@@ -54,9 +62,16 @@ export function SocialLoginButtons({ mode = "login" }: { mode?: "login" | "regis
         {(["google", "apple"] as const).map((provider) => (
           <a
             key={provider}
-            className={`${styles.socialButton} ${provider === "google" ? styles.socialGoogle : styles.socialApple}`}
+            className={`${styles.socialButton} ${provider === "google" ? styles.socialGoogle : styles.socialApple} ${bloqueado ? styles.socialBlocked : ""}`}
             href={apiUrl(`/api/auth/oauth/${provider}${provider === "google" && googleQuery ? `?${googleQuery}` : ""}`)}
+            aria-disabled={bloqueado || undefined}
             onClick={(e) => {
+              if (bloqueado) {
+                e.preventDefault();
+                onBloqueado?.();
+                setAviso("Marque o aceite dos Termos e da Privacidade acima para continuar.");
+                return;
+              }
               if (providers !== null && providers[provider] !== true) { e.preventDefault(); setAviso(`O acesso com ${NOMES[provider]} chega em breve. Por enquanto, use seu e-mail.`); }
             }}
           >

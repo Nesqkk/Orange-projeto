@@ -17,12 +17,16 @@ CREATE TABLE `users` (
   `mfaPendingSecret` TEXT NULL,
   `mfaBackupCodes` TEXT NULL,
   `emailVerified` BOOLEAN NOT NULL DEFAULT false,
+  `termsAcceptedAt` DATETIME(3) NULL,
+  `termsVersion` VARCHAR(20) NULL,
   `utmSource` VARCHAR(100) NULL,
   `utmMedium` VARCHAR(100) NULL,
   `utmCampaign` VARCHAR(150) NULL,
   `signupReferrer` VARCHAR(255) NULL,
   `signupMethod` VARCHAR(10) NULL,
   `disabledAt` DATETIME(3) NULL,
+  `deletionRequestedAt` DATETIME(3) NULL,
+  `deletionScheduledAt` DATETIME(3) NULL,
   `createdBy` VARCHAR(191) NULL,
   `lastLoginAt` DATETIME(3) NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -30,6 +34,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `users_email_key` (`email`),
   KEY `users_role_createdAt_idx` (`role`, `createdAt`),
   KEY `users_utmSource_idx` (`utmSource`),
+  KEY `users_deletionScheduledAt_idx` (`deletionScheduledAt`),
   PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 

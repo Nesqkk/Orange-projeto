@@ -65,6 +65,9 @@ function orange_register(array $body): never
     if (!orange_validate_password($password)) {
         orange_fail(400, 'A senha precisa ter entre 12 e 128 caracteres.');
     }
+    // Aceite dos Termos e da Privacidade: obrigatório, e guardado com data e versão
+    // (src/account.php). Checado antes do SMTP para a recusa não depender do e-mail.
+    orange_require_terms($body);
     // Origem do lead (UTM e site que indicou), opcional; validada em src/metrics.php.
     $leadSource = orange_lead_source_from_body($body);
     if (!orange_smtp_configured()) {
@@ -78,14 +81,17 @@ function orange_register(array $body): never
     try {
         $db->beginTransaction();
         $insertUser = $db->prepare(
-            'INSERT INTO users (id, email, name, passwordHash, role, emailVerified, createdAt, updatedAt)
-             VALUES (?, ?, ?, ?, \'CUSTOMER\', false, ?, ?)',
+            'INSERT INTO users (id, email, name, passwordHash, role, emailVerified, termsAcceptedAt, termsVersion, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, \'CUSTOMER\', false, ?, ?, ?, ?)',
         );
+        [$termsAt, $termsVersion] = orange_terms_accepted_columns($now);
         $insertUser->execute([
             $userId,
             $email,
             $name === '' ? null : $name,
             orange_hash_password($password),
+            $termsAt,
+            $termsVersion,
             $now,
             $now,
         ]);
@@ -278,6 +284,13 @@ function orange_login(array $body): never
         orange_fail(400, 'Informe um e-mail e uma senha válidos.');
     }
     $user = orange_get_user_by_email($email);
+    // Conta com exclusão vencida: apaga aqui, antes de olhar a senha. Se o cron que varre
+    // as exclusões parar, a conta ainda não volta a ser usada — a própria tentativa de
+    // entrar cumpre o pedido, e a resposta é a mesma de um e-mail que não existe.
+    if ($user && orange_account_deletion_due($user)) {
+        orange_purge_account(orange_db(), (string) $user['id']);
+        $user = null;
+    }
     if (!$user) {
         password_verify($password, password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT));
         orange_fail(401, 'E-mail ou senha inválidos.');

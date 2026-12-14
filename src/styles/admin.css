@@ -619,6 +619,63 @@
   .live-pill i, .operation-typing i { animation: none; }
 }
 
+/* ---------- Atendimento: celular, dia da mensagem e histórico do cliente ---------- */
+
+/* Divisor de dia na conversa. Cada mensagem mostra só a hora; num chamado que atravessa
+   dias, "09:12" depois de "18:40" não diz se passaram 30 minutos ou três dias. */
+.operation-day { display: flex; align-items: center; gap: 10px; margin: 6px 0; color: var(--admin-muted); font-size: 10px; }
+.operation-day::before, .operation-day::after { flex: 1 1 auto; height: 1px; background: var(--admin-line); content: ""; }
+.operation-day span { flex: none; text-transform: uppercase; letter-spacing: .08em; }
+
+/* "3 outros chamados deste cliente": leva para a fila já filtrada pelo e-mail. Sai do que
+   já está carregado, sem pedir nada à API. */
+.operation-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--admin-orange);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.operation-history:hover { text-decoration: underline; }
+
+/* Volta para a fila, no celular. Só é renderizado em tela estreita (useTelaEstreita). */
+.operation-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-bg);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.operation-back em { margin-left: auto; color: var(--admin-orange); font-size: 10px; font-style: normal; }
+
+@media (max-width: 820px) {
+  /* Fila e conversa não cabem lado a lado num telefone: 250px de lista com a conversa do
+     lado deixa as duas inúteis. Aparece uma de cada vez, e o React diz qual pela classe
+     no contêiner — o CSS sozinho esconderia o painel sem o botão de voltar aparecer. */
+  .operation-inbox { grid-template-columns: minmax(0, 1fr); }
+  .operation-inbox-list > .operation-thread { display: none; }
+  .operation-inbox-thread > .operation-list { display: none; }
+  /* Sem o painel vizinho, a altura fixa da lista virava uma rolagem dentro da outra. */
+  .operation-ticket-list { max-height: none; }
+  .operation-messages { max-height: min(58vh, 520px); }
+  .operation-thread-head { flex-direction: column; }
+  .operation-message { max-width: 100%; }
+}
+
 /* WhatsApp no atendimento */
 .operation-ticket-tags .tag-whatsapp { border-color: color-mix(in srgb, #25d366 50%, transparent); color: color-mix(in srgb, #25d366 75%, var(--admin-text)); }
 .operation-whatsapp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--admin-line); border-radius: 16px; color: var(--admin-muted); font-size: 11px; }

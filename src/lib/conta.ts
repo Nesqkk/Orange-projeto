@@ -17,6 +17,11 @@ export type Identidade = {
   whatsappLabel?: string | null;
   emailVerified?: boolean;
   createdAt?: string | null;
+  /** Quando a pessoa aceitou os Termos e a Privacidade. Null nas contas criadas antes do aceite. */
+  termsAcceptedAt?: string | null;
+  /** Exclusão pedida pela própria pessoa: data marcada e quanto falta. Null quando não há pedido. */
+  deletionScheduledAt?: string | null;
+  deletionDaysLeft?: number;
 };
 
 export type PedidoItem = {

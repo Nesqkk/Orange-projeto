@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
-  BarChart3, Bell, BellOff, Bot, Check, CircleHelp, Clock3, ExternalLink, MessageCircle, MessageSquareText, NotebookPen, Search,
-  Settings2, UserRoundCheck, X, Zap,
+  BarChart3, Bell, BellOff, Bot, Check, ChevronLeft, CircleHelp, Clock3, ExternalLink, History, MessageCircle,
+  MessageSquareText, NotebookPen, Search, Settings2, UserRoundCheck, X, Zap,
 } from "lucide-react";
+import { useTelaEstreita } from "@/lib/use-tela-estreita";
 import { apiFetch } from "@/lib/api";
 import {
   formatDateTime, formatTime, mergeTickets, readError, sendJson, statusLabels, upsertTicket, useLiveSync,
@@ -33,6 +34,32 @@ function waitingFor(value: string | null | undefined) {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} h`;
   return `${Math.floor(hours / 24)} d`;
+}
+
+/**
+ * Rótulo do dia para separar as mensagens na conversa.
+ *
+ * Cada mensagem mostra só a hora. Num chamado que atravessa dias isso fica ilegível:
+ * "09:12" depois de "18:40" não diz se passou meia hora ou três dias. O divisor aparece
+ * quando o dia muda, igual a qualquer aplicativo de conversa.
+ */
+function rotuloDoDia(iso: string) {
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return "";
+  const dia = (valor: Date) => new Date(valor.getFullYear(), valor.getMonth(), valor.getDate()).getTime();
+  const diferenca = Math.round((dia(new Date()) - dia(data)) / 86400000);
+  if (diferenca === 0) return "Hoje";
+  if (diferenca === 1) return "Ontem";
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric", month: "long",
+    year: data.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  }).format(data);
+}
+
+/** Duas mensagens caíram em dias diferentes? */
+function mudouDeDia(anterior: string | undefined, atual: string) {
+  if (!anterior) return true;
+  return new Date(anterior).toDateString() !== new Date(atual).toDateString();
 }
 
 function preview(ticket: Ticket) {
@@ -91,6 +118,10 @@ function SupportInbox({ adminId, adminName, canConfigure, onWaitingChange }: { a
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [alerts, setAlerts] = useState(false);
   const [whatsapp, setWhatsapp] = useState<WhatsappDraft | null>(null);
+  // No celular a fila e a conversa não cabem lado a lado: aparece uma de cada vez, como
+  // numa caixa de entrada de telefone. `verConversa` diz qual das duas está na tela.
+  const estreita = useTelaEstreita(820);
+  const [verConversa, setVerConversa] = useState(false);
   const cursor = useRef<string | null>(null);
   const reading = useRef(new Set<string>());
   const seenUnread = useRef(new Map<string, number>());
@@ -152,6 +183,25 @@ function SupportInbox({ adminId, adminName, canConfigure, onWaitingChange }: { a
 
   useEffect(() => { void sync(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useLiveSync(sync, Boolean(selectedId));
+
+  // Setas (ou J/K) andam pela fila sem tirar a mão do teclado: em hora de pico a pessoa
+  // do atendimento passa o dia nesta tela. Fica de fora quando o foco está num campo,
+  // senão escrever "j" numa resposta trocaria de conversa.
+  useEffect(() => {
+    function aoTeclar(evento: globalThis.KeyboardEvent) {
+      if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+      const foco = document.activeElement;
+      if (foco instanceof HTMLInputElement || foco instanceof HTMLTextAreaElement || foco instanceof HTMLSelectElement) return;
+      const passo = evento.key === "ArrowDown" || evento.key === "j" ? 1 : evento.key === "ArrowUp" || evento.key === "k" ? -1 : 0;
+      if (passo === 0 || visible.length === 0) return;
+      evento.preventDefault();
+      const atual = visible.findIndex((ticket) => ticket.id === selectedId);
+      const proximo = atual === -1 ? 0 : Math.min(visible.length - 1, Math.max(0, atual + passo));
+      setSelectedId(visible[proximo].id);
+    }
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [visible, selectedId]);
 
   useEffect(() => {
     apiFetch("/api/admin/support/agents", { cache: "no-store" }).then(async (response) => { if (response.ok) setAgents(await response.json() as Agent[]); }).catch(() => undefined);
@@ -249,6 +299,11 @@ function SupportInbox({ adminId, adminName, canConfigure, onWaitingChange }: { a
 
   const assignee = selected?.assignedTo ?? null;
   const mine = !!assignee && assignee.id === adminId;
+  // Outros chamados do mesmo cliente, tirados do que já está carregado — sem pedir nada
+  // à API. Saber que é a terceira vez que a pessoa escreve muda como se responde.
+  const outrosDoCliente = selected?.user?.email
+    ? tickets.filter((ticket) => ticket.id !== selected.id && ticket.user?.email === selected.user?.email)
+    : [];
   const lastPublic = selected ? [...selected.messages].reverse().find((message) => message.kind !== "NOTE") : undefined;
   const seen = Boolean(lastPublic && lastPublic.author.role !== "CUSTOMER" && selected?.otherReadAt && selected.otherReadAt >= lastPublic.createdAt);
 
@@ -266,11 +321,11 @@ function SupportInbox({ adminId, adminName, canConfigure, onWaitingChange }: { a
     {(error || notice) && <div className={`notice-bar ${error ? "operation-error" : ""}`} role={error ? "alert" : "status"}>{error ? <CircleHelp size={16} /> : <Check size={16} />}<span>{error || notice}</span><button type="button" className="icon-button" aria-label="Fechar aviso" onClick={() => { setError(""); setNotice(""); }}><X size={16} /></button></div>}
     {loading ? <div className="content-panel operation-empty"><MessageSquareText size={21} /><strong>Carregando conversas</strong><span>Buscando os atendimentos da Central de Operações.</span></div>
       : tickets.length === 0 ? <div className="content-panel operation-empty"><MessageSquareText size={24} /><strong>Nenhuma conversa por aqui</strong><span>Quando um cliente abrir um chamado, ele aparece nesta fila na hora.</span></div>
-        : <section className="operation-inbox">
+        : <section className={`operation-inbox ${estreita ? (verConversa ? "operation-inbox-thread" : "operation-inbox-list") : ""}`}>
           <div className="content-panel operation-list">
             <div className="operation-list-heading"><div><p className="panel-kicker">FILA DE ATENDIMENTO</p><h2>{activeFilter.label}</h2></div><span className="quiet-count">{String(visible.length).padStart(2, "0")}</span></div>
             {visible.length === 0 ? <div className="operation-empty"><strong>Nada neste filtro</strong><span>{filter === "waiting" ? "Nenhum cliente esperando resposta. Bom trabalho." : "Escolha outro filtro para ver as conversas."}</span></div>
-              : <div className="operation-ticket-list">{visible.map((ticket) => <button type="button" key={ticket.id} className={`operation-ticket ${ticket.id === selectedId ? "operation-ticket-active" : ""} ${ticket.unread ? "operation-ticket-unread" : ""}`} onClick={() => { setSelectedId(ticket.id); setNotice(""); setError(""); }}>
+              : <div className="operation-ticket-list">{visible.map((ticket) => <button type="button" key={ticket.id} className={`operation-ticket ${ticket.id === selectedId ? "operation-ticket-active" : ""} ${ticket.unread ? "operation-ticket-unread" : ""}`} onClick={() => { setSelectedId(ticket.id); setVerConversa(true); setNotice(""); setError(""); }}>
                 <span className="operation-ticket-top"><strong>{ticket.subject}</strong><span className={`operation-status operation-status-${ticket.status.toLowerCase()}`}>{statusLabels[ticket.status]}</span></span>
                 <span className="operation-customer">{ticket.protocol ? `${ticket.protocol} · ` : ""}{ticket.user?.name || ticket.user?.email}</span>
                 <span className="operation-preview">{preview(ticket)}</span>
@@ -288,8 +343,13 @@ function SupportInbox({ adminId, adminName, canConfigure, onWaitingChange }: { a
           </div>
           <div className="content-panel operation-thread">
             {selected ? <>
+              {/* Só no celular: a conversa ocupa a tela toda, então precisa de uma volta. */}
+              {estreita && <button type="button" className="operation-back" onClick={() => setVerConversa(false)}>
+                <ChevronLeft size={15} aria-hidden="true" /> Voltar para a fila
+                {waitingCount > 0 && <em>{waitingCount} aguardando</em>}
+              </button>}
               <div className="operation-thread-head">
-                <div><p className="panel-kicker">{selected.protocol ? `${selected.protocol} · ` : ""}{selected.user?.email}</p><h2>{selected.subject}</h2><span>Aberto em {formatDateTime(selected.createdAt)}{selected.firstResponseAt ? ` · 1ª resposta ${formatTime(selected.firstResponseAt)}` : ""}</span></div>
+                <div><p className="panel-kicker">{selected.protocol ? `${selected.protocol} · ` : ""}{selected.user?.email}</p><h2>{selected.subject}</h2><span>Aberto em {formatDateTime(selected.createdAt)}{selected.firstResponseAt ? ` · 1ª resposta ${formatTime(selected.firstResponseAt)}` : ""}</span>{outrosDoCliente.length > 0 && <button type="button" className="operation-history" onClick={() => { setSearch(selected.user?.email ?? ""); setFilter("all"); setVerConversa(false); }}><History size={11} aria-hidden="true" /> {outrosDoCliente.length} {outrosDoCliente.length === 1 ? "outro chamado" : "outros chamados"} deste cliente</button>}</div>
                 <div className="operation-thread-controls">
                   {canConfigure ? <label className="operation-status-select"><span>Responsável</span><select value={assignee?.id ?? ""} disabled={busy} onChange={(event) => void run(() => sendJson<Ticket>(`/api/admin/operations/tickets/${selected.id}/assign`, "PATCH", { assignedTo: event.target.value || null }), event.target.value ? "Responsável atualizado." : "Conversa sem responsável.")}>
                     <option value="">Sem responsável</option>
@@ -310,7 +370,11 @@ function SupportInbox({ adminId, adminName, canConfigure, onWaitingChange }: { a
               {selected.botState === "ACTIVE" && isActive(selected) && <p className="operation-bot-banner"><Bot size={14} aria-hidden="true" /> O bot está conversando com o cliente. Se você responder, ele sai da conversa.</p>}
               {selected.botState === "HANDOFF" && isActive(selected) && !selected.firstResponseAt && <p className="operation-bot-banner"><Bot size={14} aria-hidden="true" /> O bot passou esta conversa para a equipe.</p>}
               <div className="operation-messages" ref={messagesRef} aria-live="polite" aria-relevant="additions">
-                {selected.messages.map((message) => <ThreadMessage key={message.id} message={message} />)}
+                {selected.messages.map((message, indice) => <Fragment key={message.id}>
+                  {mudouDeDia(selected.messages[indice - 1]?.createdAt, message.createdAt)
+                    && <p className="operation-day"><span>{rotuloDoDia(message.createdAt)}</span></p>}
+                  <ThreadMessage message={message} />
+                </Fragment>)}
                 {seen && <p className="operation-seen">Visto pelo cliente</p>}
                 {customerTyping === selected.id && <p className="operation-typing"><span aria-hidden="true"><i /><i /><i /></span>Cliente digitando…</p>}
               </div>

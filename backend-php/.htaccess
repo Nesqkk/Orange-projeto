@@ -20,6 +20,7 @@ RewriteRule ^mcp/?$ mcp.php [L,QSA]
 RewriteRule ^src(?:/|$) - [F,END,NC]
 RewriteRule ^tests(?:/|$) - [F,END,NC]
 RewriteRule ^migrations(?:/|$) - [F,END,NC]
+RewriteRule ^tools(?:/|$) - [F,END,NC]
 RewriteRule ^logs(?:/|$) - [F,END,NC]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

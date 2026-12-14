@@ -211,13 +211,16 @@ function orange_google_user(array $identity): array
                 'role' => 'CUSTOMER',
                 'mfaEnabled' => 0,
             ];
+            // O aceite das políticas fica registrado aqui também: a tela de cadastro só
+            // libera o botão do Google depois da checkbox, e é esta conta que nasce dele.
+            [$termsAt, $termsVersion] = orange_terms_accepted_columns($now);
             $insert = $db->prepare(
-                'INSERT INTO users (id, email, name, passwordHash, role, emailVerified, createdAt, updatedAt)
-                 VALUES (?, ?, ?, ?, \'CUSTOMER\', true, ?, ?)',
+                'INSERT INTO users (id, email, name, passwordHash, role, emailVerified, termsAcceptedAt, termsVersion, createdAt, updatedAt)
+                 VALUES (?, ?, ?, ?, \'CUSTOMER\', true, ?, ?, ?, ?)',
             );
             $insert->execute([
                 $user['id'], $user['email'], $user['name'],
-                orange_hash_password(orange_random_token()), $now, $now,
+                orange_hash_password(orange_random_token()), $termsAt, $termsVersion, $now, $now,
             ]);
             orange_lead_source_save($db, $user['id'], orange_lead_source_from_cookie(), 'GOOGLE');
         } elseif ((int) $user['emailVerified'] !== 1) {

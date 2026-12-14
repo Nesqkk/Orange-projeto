@@ -133,6 +133,108 @@
   color: #111;
 }
 
+/* Resumo do plano escolhido, no alto do cadastro (/cadastro?plano=…).
+   Substituiu a tarja de uma linha: agora mostra o que vem no plano e deixa trocar. */
+.planCard {
+  margin: 0 0 20px;
+  padding: 15px 16px 14px;
+  border: 1px solid rgb(255 106 0 / 38%);
+  border-radius: 16px;
+  background: rgb(255 106 0 / 9%);
+}
+.planCardTop { display: flex; gap: 11px; align-items: flex-start; }
+.planCardNames { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; gap: 2px; }
+.planCardKicker { color: var(--orange); font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+.planCardNames strong { color: #ffb476; font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
+.planCardDesc { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.planCardPrice { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; margin: 0; }
+.planCardPrice strong { color: var(--tx); font-size: 17px; font-weight: 600; letter-spacing: -.03em; }
+.planCardPrice span { color: var(--muted); font-size: 11px; }
+.planCardPerks {
+  display: grid;
+  gap: 6px;
+  margin: 13px 0 0;
+  padding: 13px 0 0;
+  border-top: 1px solid rgb(255 106 0 / 22%);
+  list-style: none;
+}
+.planCardPerks li { display: flex; gap: 8px; align-items: center; color: var(--tx); font-size: 12px; line-height: 1.45; }
+.planCardPerks li svg { flex: 0 0 auto; color: var(--orange); }
+.planCardNote { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.planCardNote strong { color: rgb(243 238 228 / 92%); font-weight: 600; }
+.planCardSwap { margin-top: 11px; }
+.planCardSwapButton {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ff994d;
+  font: 600 11px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+.planCardSwapButton:hover { color: #ffb476; }
+.planCardChevronOpen { transform: rotate(180deg); }
+.planCardOptions { display: grid; gap: 6px; margin: 9px 0 0; padding: 0; list-style: none; }
+.planCardOptions button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgb(0 0 0 / 24%);
+  color: var(--tx);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+.planCardOptions button:hover { border-color: rgb(255 106 0 / 62%); background: rgb(0 0 0 / 34%); }
+.planCardOptionPrice { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
+
+/* Aceite dos Termos e da Privacidade, obrigatório no cadastro.
+   Fica acima dos botões do Google e da Apple porque vale para os dois caminhos. */
+.termsField {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  margin: 0 0 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgb(0 0 0 / 20%);
+  transition: border-color .2s, background .2s;
+}
+/* Ligado quando a pessoa tenta seguir sem marcar: o aviso aparece no texto do erro,
+   e a borda mostra ONDE está o que falta, sem recorrer só à cor. */
+.termsFieldAlert { border-color: rgb(255 106 0 / 70%); background: rgb(255 106 0 / 10%); }
+.termsField input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  margin: 1px 0 0;
+  accent-color: var(--orange);
+  cursor: pointer;
+}
+.termsField label {
+  margin: 0;
+  color: var(--tx);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.termsField small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+/* Botão social enquanto o aceite não está marcado. Continua clicável de propósito: o
+   clique explica o que falta. Um botão desligado de verdade não contaria o motivo. */
+.socialBlocked { opacity: .5; }
+
 .form { display: flex; flex-direction: column; gap: 10px; }
 .form label { margin-top: 6px; color: rgb(243 238 228 / 86%); font-size: 12px; font-weight: 500; }
 .form input { width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 13px; outline: none; background: rgb(0 0 0 / 26%); color: var(--tx); font: inherit; font-size: 13px; transition: border-color .2s, box-shadow .2s, background .2s; }

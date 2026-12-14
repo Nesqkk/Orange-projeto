@@ -47,6 +47,8 @@ export function AccountForm({ mode, token = "", banner }: { mode: Mode; token?: 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordsVisible, setPasswordsVisible] = useState(false);
+  const [aceitouPoliticas, setAceitouPoliticas] = useState(false);
+  const [avisoPoliticas, setAvisoPoliticas] = useState(false);
   const [canResendVerification, setCanResendVerification] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendNotice, setResendNotice] = useState("");
@@ -80,6 +82,12 @@ export function AccountForm({ mode, token = "", banner }: { mode: Mode; token?: 
       return;
     }
 
+    if (mode === "register" && !aceitouPoliticas) {
+      setAvisoPoliticas(true);
+      setError("Aceite os Termos de uso e a Política de privacidade para criar a conta.");
+      return;
+    }
+
     const request = mode === "register"
       ? {
           url: "/api/auth/register",
@@ -87,6 +95,9 @@ export function AccountForm({ mode, token = "", banner }: { mode: Mode; token?: 
             name: String(form.get("name") ?? "").trim(),
             email: email.trim(),
             password,
+            // A API exige este campo e guarda data e versão do texto aceito. A checkbox
+            // da tela não basta como prova: qualquer cliente pode chamar a rota direto.
+            acceptedTerms: true,
             // UTM e site de origem guardados na chegada (fica de fora quando não há).
             leadSource: getLeadSource(),
           },
@@ -189,7 +200,30 @@ export function AccountForm({ mode, token = "", banner }: { mode: Mode; token?: 
         <p>{content.description}</p>
       </div>
       {!complete && banner}
-      {mode === "register" && !complete && <SocialLoginButtons mode="register" />}
+      {/* O aceite vem antes dos botões do Google e da Apple porque vale para os dois
+          caminhos: criar conta por lá também é criar conta. */}
+      {mode === "register" && !complete && (
+        <div className={avisoPoliticas ? `${styles.termsField} ${styles.termsFieldAlert}` : styles.termsField}>
+          <input
+            id="aceite-politicas"
+            type="checkbox"
+            checked={aceitouPoliticas}
+            onChange={(event) => {
+              setAceitouPoliticas(event.target.checked);
+              setAvisoPoliticas(false);
+              setError("");
+            }}
+          />
+          <label htmlFor="aceite-politicas">
+            Li e aceito os <a className={styles.inlineLink} href="/termos" target="_blank" rel="noopener noreferrer">Termos de uso</a>
+            {" "}e a <a className={styles.inlineLink} href="/privacidade" target="_blank" rel="noopener noreferrer">Política de privacidade</a>.
+            <small>Abrem em outra aba, sem perder o que você já digitou.</small>
+          </label>
+        </div>
+      )}
+      {mode === "register" && !complete && (
+        <SocialLoginButtons mode="register" bloqueado={!aceitouPoliticas} onBloqueado={() => setAvisoPoliticas(true)} />
+      )}
       {resetTokenMissing ? (
         <p className={styles.error} role="alert">Este link está incompleto. Peça uma nova recuperação de senha.</p>
       ) : complete ? (
@@ -298,7 +332,7 @@ export function AccountForm({ mode, token = "", banner }: { mode: Mode; token?: 
           <button
             type="submit"
             className={styles.loginButton}
-            disabled={submitting || (mode === "forgot" && passwordResetEnabled === false)}
+            disabled={submitting || (mode === "register" && !aceitouPoliticas) || (mode === "forgot" && passwordResetEnabled === false)}
           >
             {submitting
               ? "Aguarde…"

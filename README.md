@@ -188,6 +188,7 @@ Base: `https://api-app.bebaorange.com`
 | `PATCH` | `/api/auth/me` | Cliente edita o próprio nome e WhatsApp (tela "Minha conta") |
 | `POST` | `/api/auth/password/forgot` · `/reset` | Redefinir senha |
 | `POST` | `/api/auth/password/change` | Trocar a senha com a sessão aberta (derruba as outras sessões) |
+| `POST` | `/api/auth/account/delete` · `/delete/cancel` | Cliente marca ou cancela a exclusão da própria conta (pede senha + MFA e a palavra `APAGAR`) |
 | `POST` | `/api/auth/mfa/setup` · `/enable` · `/disable` · `/verify-login` | MFA |
 | `GET` | `/api/auth/oauth/providers` · `/oauth/google` | Login com Google |
 | `GET` `POST` | `/api/support/tickets` | Chamados do cliente |
@@ -207,11 +208,27 @@ Base: `https://api-app.bebaorange.com`
 
 </details>
 
-**Segurança:** senhas com `password_hash`, sessão em cookie `HttpOnly` com `SameSite=Lax`, CORS limitado ao site, limite de tentativas por IP no banco, OAuth com state, nonce e PKCE, e `src/`, `logs/`, `tests/` e `migrations/` bloqueados na web. A API também manda HSTS, `nosniff`, `X-Frame-Options: DENY` e `Referrer-Policy: no-referrer` em toda resposta (no `.htaccess`, para valer também nos 403).
+**Segurança:** senhas com `password_hash`, sessão em cookie `HttpOnly` com `SameSite=Lax`, CORS limitado ao site, limite de tentativas por IP no banco, OAuth com state, nonce e PKCE, e `src/`, `logs/`, `tests/`, `migrations/` e `tools/` bloqueados na web. A API também manda HSTS, `nosniff`, `X-Frame-Options: DENY` e `Referrer-Policy: no-referrer` em toda resposta (no `.htaccess`, para valer também nos 403).
 
 `POST`, `PATCH` e `DELETE` exigem o cabeçalho `Origin` igual a `FRONTEND_URL` — **ausente também é recusado** (403 `Origem não autorizada`). Como a API fica em outro subdomínio, todo pedido do site é cross-origin e o navegador sempre manda o cabeçalho. Duas rotas ficam fora, porque não vêm de navegador e se autenticam sozinhas: `POST /api/payments/webhook` (assinatura HMAC do gateway) e `/api/email/unsubscribe` (token assinado no link). Ao integrar um novo gateway ou chamar a API por script, mande `Origin` ou acrescente a rota a essa lista em `index.php`.
 
 Resposta de erro 500 traz só um código aleatório (`código 19802C`). O motivo real — linha do arquivo, código do MySQL, mensagem do PDO — fica no log privado em `orange-api-logs/`, acima do `public_html`, na mesma linha daquele código. Peça o código à pessoa e procure por ele no log.
+
+### Aceite das políticas e exclusão de conta
+
+`POST /api/auth/register` exige `acceptedTerms: true` e guarda `termsAcceptedAt` e `termsVersion` (`ORANGE_TERMS_VERSION` em `src/account.php`). O cadastro pelo Google registra o mesmo aceite: a tela só libera aquele botão depois da caixa marcada. **Ao publicar uma versão nova dos Termos, mude a constante** — as contas antigas continuam com a versão que aceitaram, que é o motivo de guardar isso.
+
+A exclusão de conta é um direito da LGPD e por isso não depende de abrir chamado. Ela **não apaga na hora**: marca a data para 30 dias à frente (`ORANGE_ACCOUNT_DELETION_DAYS`) e manda um e-mail. Durante o prazo a conta funciona normalmente e a pessoa pode cancelar na própria tela — é assim que quem não pediu a exclusão descobre e desfaz.
+
+Quem apaga de verdade é `tools/purgar-contas.php`, só CLI, feito para o cron do servidor (uma vez por dia):
+
+```
+/opt/alt/php83/usr/bin/php /home/<usuario>/domains/api-app.bebaorange.com/public_html/tools/purgar-contas.php
+```
+
+O login e a leitura de sessão também apagam a conta vencida ao encontrá-la, então a exclusão acontece mesmo se o cron parar. Rodar duas vezes no mesmo dia não faz diferença.
+
+A purga apaga a conta e, pela chave estrangeira, as sessões, os tokens, as contas do Google ligadas, os chamados e as mensagens. **Pedidos e cupons usados ficam**, por obrigação fiscal, com `userId` nulo e nome, e-mail e telefone substituídos por um marcador derivado do id (aleatório, não do e-mail — não há como voltar atrás). `email_unsubscribes` não é tocada de propósito: se o endereço saísse de lá, um comunicado futuro poderia alcançar de novo quem pediu para sair.
 
 ---
 
@@ -226,9 +243,9 @@ Os dois sites ficam na **Hostinger** (hospedagem compartilhada).
 
 > [!WARNING]
 > - O deploy **substitui o site inteiro**. Na API, leve junto a pasta `email/` com `poster-boas-vindas.jpg` e `gomo-acenando.png`.
-> - Migrations rodam **à mão**, no phpMyAdmin, **depois de um backup**. A API nunca altera o banco sozinha.
+> - Migrations rodam **à mão**, no phpMyAdmin, **depois de um backup**. A API nunca altera o banco sozinha. Em alternativa, `tools/migrar.php <arquivo.sql>` roda uma migration de `migrations/` pelo cron do servidor (só CLI, bloqueada na web, resumo numa linha em `orange-api-logs/migrar.log`) — útil quando a migration só acrescenta coluna com `IF NOT EXISTS`.
 > - Rode as migrations **no banco que está em `DB_NAME`** no `orange-config.php` do servidor. A conta tem outros bancos (inclusive o do backend antigo), e o que aparece ligado ao domínio no hPanel não é necessariamente o da API.
-> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai.
+> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai. Quando a migration só pode rodar a partir do servidor, publique antes uma cópia da API **atual** com `tools/migrar.php` dentro (`git archive <commit-publicado> backend-php`), rode a migration, e só então publique o código novo — assim não existe janela com o login quebrado.
 > - Se a importação de um `.sql` parar no meio, cole o SQL na aba **SQL** em vez de importar o arquivo, e confira na API (as rotas públicas `/api/pickup-points` e `/api/coupons/validate` dão `DB42S02` enquanto falta tabela).
 
 <details>
