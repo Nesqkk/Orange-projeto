@@ -18,7 +18,11 @@ export function useSucoDerramando(camadaRef: RefObject<HTMLElement | null>, alvo
     if (!camada || !alvo || !("IntersectionObserver" in window)) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
+    // Rede de segurança: ver o comentário em `salvaVidas`, mais abaixo.
+    let salvaVidas: number | undefined;
+
     const liberar = () => {
+      window.clearTimeout(salvaVidas);
       if (!alvo.hasAttribute(ATRIBUTO_ESPERA)) return;
       alvo.removeAttribute(ATRIBUTO_ESPERA);
       window.dispatchEvent(new Event(EVENTO_SUCO_ESCORREU));
@@ -38,11 +42,24 @@ export function useSucoDerramando(camadaRef: RefObject<HTMLElement | null>, alvo
       observer.disconnect();
       alvo.setAttribute(ATRIBUTO_ESPERA, "");
       camada.classList.add("is-derramando");
+
+      // A seção dos planos só aparece quando este atributo sai, e ele só saía com o
+      // `animationstart` de "derrame-escoar". Se essa animação não começar — aba em
+      // segundo plano na hora exata, aparelho que engasga, navegador que pula animação —
+      // o atributo ficava para sempre e os PLANOS NUNCA APARECIAM naquele carregamento:
+      // título, um vão vazio e os pontinhos do carrossel. É o caminho de conversão da
+      // página travando em silêncio, e sem erro nenhum no console.
+      //
+      // Pelo CSS (seção 22), "derrame-escoar" começa em 1,4s. 3s é mais que o dobro:
+      // no caminho normal o evento chega muito antes e cancela este prazo, então isto
+      // não encosta na animação — só garante que o conteúdo apareça se ela falhar.
+      salvaVidas = window.setTimeout(liberar, 3000);
     });
     observer.observe(alvo);
 
     return () => {
       observer.disconnect();
+      window.clearTimeout(salvaVidas);
       camada.removeEventListener("animationstart", aoComecar);
       camada.removeEventListener("animationend", aoTerminar);
       camada.classList.remove("is-derramando");

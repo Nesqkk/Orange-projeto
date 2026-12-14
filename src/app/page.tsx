@@ -486,7 +486,9 @@ export default function Home() {
       <section className="reviews-section section-shell" id="avaliacoes">
         <div className="reviews-top">
           <div>
-            <div className="section-kicker" data-reveal>04 / QUEM JÁ SENTIU</div>
+            {/* "QUEM JÁ SENTIU" afirmava cliente real, e não existe: as vendas não abriram.
+                Ver src/components/orange/StaggerTestimonials.tsx. */}
+            <div className="section-kicker" data-reveal>04 / O QUE QUEREMOS OUVIR</div>
             <h2 data-reveal>Uma experiência Orange.<br /><span>Em demonstração.</span></h2>
           </div>
         </div>

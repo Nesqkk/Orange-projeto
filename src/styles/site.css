@@ -88,7 +88,7 @@ Carrossel e estágio: .testimonial-carousel, .testimonial-stage
 
 Cartões de depoimento: .testimonial-card, .testimonial-card.previous, .testimonial-card.next, .testimonial-card.current
 
-Elementos internos do depoimento: .testimonial-quote-mark, .testimonial-stars, .testimonial-quote
+Elementos internos do depoimento: .testimonial-quote-mark, .testimonial-quote
 
 Autor e avatar: .testimonial-author, .testimonial-avatar
 
@@ -1076,8 +1076,9 @@ p { text-wrap: pretty; }
 .testimonial-card.previous:hover, .testimonial-card.next:hover { opacity: .78; }
 
 .testimonial-quote-mark { position: absolute; right: 22px; top: 4px; color: var(--orange); font-family: Georgia, serif; font-size: 84px; line-height: 1; opacity: .7; }
-.testimonial-stars { display: flex; gap: 3px; color: var(--orange); margin: 4px 0 24px; }
-.testimonial-quote { position: relative; z-index: 1; font-size: clamp(19px, 2vw, 25px); line-height: 1.38; letter-spacing: -.7px; }
+/* A nota em estrelas saiu: nota é número que alguém deu, e não há cliente para dar.
+   Ver src/components/orange/StaggerTestimonials.tsx. */
+.testimonial-quote { position: relative; z-index: 1; margin-top: 28px; font-size: clamp(19px, 2vw, 25px); line-height: 1.38; letter-spacing: -.7px; }
 .testimonial-author { display: flex; align-items: center; gap: 12px; margin-top: auto; }
 .testimonial-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--orange); background: color-mix(in srgb, var(--orange) 13%, var(--panel)); font-size: 11px; }
 .testimonial-author strong, .testimonial-author small { display: block; }

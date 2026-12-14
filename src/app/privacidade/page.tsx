@@ -37,12 +37,14 @@ export default function PrivacyPage() {
       <section>
         <h2>Pedidos sobre seus dados</h2>
         <p>Você pode solicitar confirmação e acesso, correção, informação sobre o uso, portabilidade ou eliminação quando aplicável. Envie seu pedido para <a href="mailto:oi@orange.com.br?subject=Privacidade">oi@orange.com.br</a>. A equipe poderá pedir informações razoáveis para confirmar que está falando com a pessoa titular dos dados.</p>
+        <p><strong>Para apagar sua conta você não precisa pedir a ninguém.</strong> Em <a href="/central-de-operacoes">Minha conta</a> há o botão <em>Apagar minha conta</em>: ele confirma sua senha (e o código de duas etapas, se você usa) e marca a exclusão para <strong>30 dias depois</strong>. Nesse prazo a conta continua funcionando e você pode cancelar na mesma tela — é assim que você percebe e desfaz, caso o pedido não tenha partido de você. Avisamos por e-mail no pedido e no cancelamento.</p>
+        <p>Na data marcada apagamos sua conta, seus atendimentos e as mensagens que você escreveu. <strong>Pedidos já feitos continuam registrados</strong>, porque a lei fiscal exige, mas sem seu nome, e-mail ou telefone — ficam apenas os valores e as datas da venda. Se você pediu para não receber nossos e-mails, o endereço continua na nossa lista de bloqueio, justamente para que um envio futuro não alcance você de novo.</p>
         <p>Veja também a página da <a href="https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados-1/direito-dos-titulares" rel="noreferrer">ANPD sobre direitos dos titulares</a>.</p>
       </section>
       <section>
         <h2>Atualizações</h2>
         <p>Esta descrição acompanha as funções de conta e atendimento atualmente disponíveis. Revisões importantes serão publicadas nesta página.</p>
-        <p>Atualizada em 2 de novembro de 2026.</p>
+        <p>Atualizada em 13 de dezembro de 2026.</p>
       </section>
     </SiteInfoPage>
   );

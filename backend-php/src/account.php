@@ -19,10 +19,11 @@ declare(strict_types=1);
  * Versão das políticas que o cadastro apresenta hoje.
  *
  * É a data do texto mais recente entre /termos (5 de dezembro de 2026) e /privacidade
- * (2 de novembro de 2026). Ao publicar uma versão nova dos termos, mude aqui também:
- * as contas antigas continuam com a versão que aceitaram, que é o ponto de guardar isso.
+ * (13 de dezembro de 2026). Ao publicar uma versão nova de qualquer um dos dois, mude
+ * aqui também: as contas antigas continuam com a versão que aceitaram, e é justamente
+ * isso que o registro serve para provar.
  */
-const ORANGE_TERMS_VERSION = '2026-12-05';
+const ORANGE_TERMS_VERSION = '2026-12-13';
 
 /** Dias entre o pedido de exclusão e o apagamento de verdade. */
 const ORANGE_ACCOUNT_DELETION_DAYS = 30;
