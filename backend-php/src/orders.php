@@ -271,7 +271,7 @@ function orange_order_send_paid_email(PDO $db, string $orderId): void
                 $summary . ' Avisamos quando o kit estiver pronto para retirar.',
                 'Ver meu pedido',
                 $link,
-                'Guarde este e-mail. Dúvidas? Responda esta mensagem ou escreva para oi@orange.com.br.',
+                'Guarde este e-mail. Dúvidas? Responda esta mensagem ou escreva para orange@bebaorange.com.',
             ),
         );
     } catch (Throwable $error) {

@@ -125,12 +125,12 @@ if ($method === 'tools/call') {
         $result = [
             'name' => 'Orange',
             'summary' => 'Projeto de marca de bebidas de laranja com uma experiência digital de apresentação.',
-            'contact' => 'oi@orange.com.br',
+            'contact' => 'orange@bebaorange.com',
             'note' => 'Os preços, planos e depoimentos exibidos no site são fictícios ou demonstrativos; não representam uma oferta comercial real.',
             'pages' => orange_mcp_pages(),
         ];
     } elseif ($name === 'orange_support_contact') {
-        $result = ['email' => 'oi@orange.com.br', 'contactPage' => 'https://app.bebaorange.com/contato'];
+        $result = ['email' => 'orange@bebaorange.com', 'contactPage' => 'https://app.bebaorange.com/contato'];
     } elseif ($name === 'orange_find_public_page') {
         $query = trim((string) ($arguments['query'] ?? ''));
         if ($query === '' || strlen($query) > 400) {

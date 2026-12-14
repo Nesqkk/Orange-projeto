@@ -189,6 +189,9 @@ Base: `https://api-app.bebaorange.com`
 | `POST` | `/api/auth/password/forgot` · `/reset` | Redefinir senha |
 | `POST` | `/api/auth/password/change` | Trocar a senha com a sessão aberta (derruba as outras sessões) |
 | `POST` | `/api/auth/account/delete` · `/delete/cancel` | Cliente marca ou cancela a exclusão da própria conta (pede senha + MFA e a palavra `APAGAR`) |
+| `POST` | `/api/auth/account/export` | Cópia dos dados da própria conta em JSON (pede senha + MFA) |
+| `POST` | `/api/auth/email/change` · `/change/confirm` · `/change/cancel` | Troca do e-mail de entrada. `confirm` é a única sem sessão: o link abre na caixa nova |
+| `GET` `POST` | `/api/auth/sessions` · `/sessions/revoke-others` | Aparelhos conectados e "sair dos outros" |
 | `POST` | `/api/auth/mfa/setup` · `/enable` · `/disable` · `/verify-login` | MFA |
 | `GET` | `/api/auth/oauth/providers` · `/oauth/google` | Login com Google |
 | `GET` `POST` | `/api/support/tickets` | Chamados do cliente |
@@ -230,6 +233,16 @@ O login e a leitura de sessão também apagam a conta vencida ao encontrá-la, e
 
 A purga apaga a conta e, pela chave estrangeira, as sessões, os tokens, as contas do Google ligadas, os chamados e as mensagens. **Pedidos e cupons usados ficam**, por obrigação fiscal, com `userId` nulo e nome, e-mail e telefone substituídos por um marcador derivado do id (aleatório, não do e-mail — não há como voltar atrás). `email_unsubscribes` não é tocada de propósito: se o endereço saísse de lá, um comunicado futuro poderia alcançar de novo quem pediu para sair.
 
+### Exportar os dados, trocar o e-mail e ver os aparelhos
+
+As três ficam em `src/account.php`, ao lado da exclusão, e **todas pedem a senha de novo** no mesmo pedido (`orange_confirm_password`) — não uma sessão elevada por minutos. O motivo está escrito lá: assim não existe janela em que um clique num aparelho destravado entrega a conta.
+
+**Exportar** (`POST /api/auth/account/export`) devolve conta, pedidos, atendimentos com as mensagens, cupons, e-mails enviados e sessões. Ficam de fora, de propósito: `passwordHash`, `mfaSecret`, `mfaPendingSecret`, `mfaBackupCodes` (credenciais) e as mensagens `kind = NOTE` (nota interna da equipe, não é dado da pessoa). O navegador transforma a resposta em arquivo; a API não monta download.
+
+**Trocar o e-mail** tem três rotas porque são três momentos. `change` guarda o endereço em `users.pendingEmail` e manda o link **para o endereço novo**, mais um aviso para o antigo — é esse aviso que denuncia uma troca que a pessoa não pediu, que é como se rouba uma conta. `change/confirm` **não exige sessão** (o link abre na caixa nova, talvez em outro aparelho), confere de novo se o endereço continua livre, troca, e **derruba todas as sessões**. `change/cancel` descarta o pendente. Os tokens ficam em `email_change_tokens`, tabela separada de `email_verification_tokens` para que um link de troca nunca sirva como confirmação de cadastro.
+
+**Aparelhos conectados** lê `auth_sessions`, que agora guarda `userAgent`, `ip` e `lastSeenAt`. O `userAgent` é texto que o cliente manda: só sai pela API através de `orange_session_device`, que devolve rótulos de uma lista fixa ("Chrome no Android"), nunca o texto recebido. `lastSeenAt` só é gravado quando passa de 5 minutos, para não virar um `UPDATE` em toda requisição autenticada. O `tokenHash` nunca sai da API: ele equivale à senha da sessão.
+
 ---
 
 ## 📦 Deploy
@@ -243,9 +256,9 @@ Os dois sites ficam na **Hostinger** (hospedagem compartilhada).
 
 > [!WARNING]
 > - O deploy **substitui o site inteiro**. Na API, leve junto a pasta `email/` com `poster-boas-vindas.jpg` e `gomo-acenando.png`.
-> - Migrations rodam **à mão**, no phpMyAdmin, **depois de um backup**. A API nunca altera o banco sozinha. Em alternativa, `tools/migrar.php <arquivo.sql>` roda uma migration de `migrations/` pelo cron do servidor (só CLI, bloqueada na web, resumo numa linha em `orange-api-logs/migrar.log`) — útil quando a migration só acrescenta coluna com `IF NOT EXISTS`.
+> - Migrations rodam **à mão**, no phpMyAdmin, **depois de um backup**. A API nunca altera o banco sozinha. Em alternativa, `tools/migrar.php <arquivo.sql> <tabela[.coluna],...>` roda uma migration de `migrations/` pelo cron do servidor (só CLI, bloqueada na web, resumo numa linha em `orange-api-logs/migrar.log`) — útil quando a migration só acrescenta coluna ou tabela com `IF NOT EXISTS`. O segundo argumento lista o que precisa existir depois, e o resumo sai como `INCOMPLETA` se faltar algum: sem ele a saída diria `OK` mesmo que o `ALTER` tivesse passado batido.
 > - Rode as migrations **no banco que está em `DB_NAME`** no `orange-config.php` do servidor. A conta tem outros bancos (inclusive o do backend antigo), e o que aparece ligado ao domínio no hPanel não é necessariamente o da API.
-> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai. Quando a migration só pode rodar a partir do servidor, publique antes uma cópia da API **atual** com `tools/migrar.php` dentro (`git archive <commit-publicado> backend-php`), rode a migration, e só então publique o código novo — assim não existe janela com o login quebrado.
+> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai. Vale para `2026-12-08-14` (`users.termsAcceptedAt` e companhia) e para `2026-12-13-01` (`users.pendingEmail`, `email_change_tokens`, `auth_sessions.userAgent/ip/lastSeenAt`). Quando a migration só pode rodar a partir do servidor, publique antes uma cópia da API **atual** com `tools/migrar.php` dentro (`git archive <commit-publicado> backend-php`), rode a migration, e só então publique o código novo — assim não existe janela com o login quebrado.
 > - Se a importação de um `.sql` parar no meio, cole o SQL na aba **SQL** em vez de importar o arquivo, e confira na API (as rotas públicas `/api/pickup-points` e `/api/coupons/validate` dão `DB42S02` enquanto falta tabela).
 
 <details>

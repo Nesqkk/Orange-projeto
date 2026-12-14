@@ -39,4 +39,4 @@ A ideia é permitir a devolução em pontos participantes e oferecer cashback co
 
 ## Atendimento
 
-E-mail: [oi@orange.com.br](mailto:oi@orange.com.br)
+E-mail: [orange@bebaorange.com](mailto:orange@bebaorange.com)

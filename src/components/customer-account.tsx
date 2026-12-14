@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { BadgeCheck, Check, Circle, KeyRound, MailWarning, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
+import { AtSign, BadgeCheck, Check, Circle, KeyRound, MailWarning, MonitorSmartphone, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
 import styles from "@/app/central-de-operacoes/portal.module.css";
 import { apiFetch } from "@/lib/api";
 import { readError, sendJson } from "@/lib/support";
@@ -10,16 +10,31 @@ import { planoEscolhidoSalvo, type Plano } from "@/lib/planos";
 
 type MfaSetup = { secret: string; otpauthUrl: string };
 
+/** Um aparelho com a conta aberta, como `GET /api/auth/sessions` devolve. */
+type Sessao = {
+  atual: boolean;
+  aparelho: string;
+  ip: string | null;
+  entrouEm: string | null;
+  ultimoUsoEm: string | null;
+  expiraEm: string | null;
+};
+
 /**
  * "Minha conta": o que a própria pessoa pode mudar sem falar com a equipe.
  *
  * - nome e WhatsApp em `PATCH /api/auth/me` (rota nova, em backend-php/src/auth.php);
  * - senha em `POST /api/auth/password/change` (a API derruba as outras sessões);
  * - MFA em `/api/auth/mfa/*`;
- * - reenvio da confirmação de e-mail em `POST /api/auth/email/resend`.
+ * - reenvio da confirmação de e-mail em `POST /api/auth/email/resend`;
+ * - troca do e-mail de entrada, exportação dos dados e aparelhos conectados em
+ *   `/api/auth/email/change*`, `/api/auth/account/export` e `/api/auth/sessions*`
+ *   (backend-php/src/account.php).
  *
- * O e-mail não é editável aqui de propósito: trocar o endereço exige reconfirmar o novo,
- * e isso é um fluxo com envio de link — não um campo de formulário.
+ * A troca do e-mail não é um campo deste formulário: o endereço novo só vale depois de
+ * confirmar o link que chega NELE, então é um fluxo próprio, com senha e aviso ao
+ * endereço antigo. O mesmo vale para o export, que pede a senha de novo: o arquivo
+ * reúne endereço, telefone, pedidos e conversas num lugar só.
  */
 export function CustomerAccount({ identity, onIdentity }: { identity: Identidade; onIdentity: (next: Identidade) => void }) {
   const [nome, setNome] = useState(identity.name ?? "");
@@ -59,6 +74,32 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
   const [exclusaoBusy, setExclusaoBusy] = useState(false);
   const [exclusaoErro, setExclusaoErro] = useState("");
   const [exclusaoAviso, setExclusaoAviso] = useState("");
+
+  // Troca do e-mail de entrada. `emailPendente` vem da API (users.pendingEmail): enquanto
+  // tiver valor, a conta continua inteira no endereço atual e o novo só espera confirmação.
+  const [emailPendente, setEmailPendente] = useState(identity.pendingEmail ?? null);
+  const [emailAberto, setEmailAberto] = useState(false);
+  const [emailNovo, setEmailNovo] = useState("");
+  const [emailSenha, setEmailSenha] = useState("");
+  const [emailCodigo, setEmailCodigo] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailErro, setEmailErro] = useState("");
+  const [emailAviso, setEmailAviso] = useState("");
+
+  // Exportar meus dados: pede a senha pelo mesmo motivo da exclusão.
+  const [exportAberto, setExportAberto] = useState(false);
+  const [exportSenha, setExportSenha] = useState("");
+  const [exportCodigo, setExportCodigo] = useState("");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportErro, setExportErro] = useState("");
+  const [exportAviso, setExportAviso] = useState("");
+
+  // Aparelhos conectados. Só carrega quando a pessoa abre: é uma consulta a mais, e a
+  // maioria das visitas a esta tela é para outra coisa.
+  const [sessoes, setSessoes] = useState<Sessao[] | null>(null);
+  const [sessoesBusy, setSessoesBusy] = useState(false);
+  const [sessoesErro, setSessoesErro] = useState("");
+  const [sessoesAviso, setSessoesAviso] = useState("");
 
   // O plano escolhido na home fica no aparelho (ver src/lib/planos.ts). Lido num efeito
   // para o HTML do export estático e o da tela baterem na hidratação.
@@ -203,6 +244,94 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
       setExclusaoErro(caught instanceof Error ? caught.message : "Não foi possível cancelar agora.");
     } finally {
       setExclusaoBusy(false);
+    }
+  }
+
+  async function pedirTrocaDeEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailBusy(true); setEmailErro(""); setEmailAviso("");
+    try {
+      const atualizado = await sendJson<Identidade>("/api/auth/email/change", "POST", {
+        password: emailSenha,
+        code: emailCodigo === "" ? undefined : emailCodigo,
+        email: emailNovo.trim(),
+      });
+      onIdentity(atualizado);
+      setEmailPendente(atualizado.pendingEmail ?? emailNovo.trim());
+      setEmailAberto(false); setEmailNovo(""); setEmailSenha(""); setEmailCodigo("");
+      setEmailAviso("Enviamos um link para o endereço novo. A troca só vale depois que você confirmar por lá.");
+    } catch (caught) {
+      setEmailErro(caught instanceof Error ? caught.message : "Não foi possível pedir a troca agora.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function cancelarTrocaDeEmail() {
+    setEmailBusy(true); setEmailErro(""); setEmailAviso("");
+    try {
+      const atualizado = await sendJson<Identidade>("/api/auth/email/change/cancel", "POST", {});
+      onIdentity(atualizado);
+      setEmailPendente(null);
+      setEmailAviso("Troca cancelada. Sua conta continua no e-mail de sempre.");
+    } catch (caught) {
+      setEmailErro(caught instanceof Error ? caught.message : "Não foi possível cancelar agora.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function exportarDados(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setExportBusy(true); setExportErro(""); setExportAviso("");
+    try {
+      const dados = await sendJson<Record<string, unknown>>("/api/auth/account/export", "POST", {
+        password: exportSenha,
+        code: exportCodigo === "" ? undefined : exportCodigo,
+      });
+      // O arquivo salvo no aparelho é o ponto: é a "cópia dos dados" que a LGPD garante,
+      // e num formato que outro serviço consegue ler (portabilidade).
+      const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `orange-meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setExportAberto(false); setExportSenha(""); setExportCodigo("");
+      setExportAviso("Arquivo gerado. Procure na pasta de downloads do seu aparelho.");
+    } catch (caught) {
+      setExportErro(caught instanceof Error ? caught.message : "Não foi possível gerar o arquivo agora.");
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function carregarSessoes() {
+    setSessoesBusy(true); setSessoesErro(""); setSessoesAviso("");
+    try {
+      const response = await apiFetch("/api/auth/sessions");
+      if (!response.ok) throw new Error(await readError(response));
+      const payload = await response.json() as { sessions: Sessao[] };
+      setSessoes(payload.sessions);
+    } catch (caught) {
+      setSessoesErro(caught instanceof Error ? caught.message : "Não foi possível ver os aparelhos agora.");
+    } finally {
+      setSessoesBusy(false);
+    }
+  }
+
+  async function sairDosOutros() {
+    setSessoesBusy(true); setSessoesErro(""); setSessoesAviso("");
+    try {
+      const result = await sendJson<{ encerradas: number }>("/api/auth/sessions/revoke-others", "POST", {});
+      setSessoesAviso(result.encerradas === 0
+        ? "Não havia outro aparelho conectado."
+        : `Pronto: ${result.encerradas} ${result.encerradas === 1 ? "aparelho saiu" : "aparelhos saíram"} da conta.`);
+      await carregarSessoes();
+    } catch (caught) {
+      setSessoesErro(caught instanceof Error ? caught.message : "Não foi possível desconectar agora.");
+    } finally {
+      setSessoesBusy(false);
     }
   }
 
@@ -389,20 +518,153 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
         </section>
       </div>
 
+      {/* E-mail de entrada. Fica fora de "Seus dados" porque não é um campo que salva:
+          é um pedido que só se completa no endereço novo. */}
+      <section className={styles.panel} aria-labelledby="conta-email">
+        <div className={styles.panelHeader}>
+          <div className={styles.sectionTitle}>
+            <AtSign size={17} aria-hidden="true" />
+            <div><h2 id="conta-email">E-mail de entrada</h2><p>É com ele que você entra na conta e recebe os avisos.</p></div>
+          </div>
+        </div>
+        <div className={styles.detail}>
+          <p className={styles.ticketDate}>Hoje: <strong>{identity.email}</strong></p>
+          {emailPendente
+            ? <div className={styles.pendingEmail}>
+              <p>
+                Esperando confirmação de <strong>{emailPendente}</strong>. Abra o link que enviamos para esse
+                endereço. Até lá, sua conta continua inteira no e-mail de sempre.
+              </p>
+              <div className={styles.securityActions}>
+                <button type="button" className={styles.secondaryButton} disabled={emailBusy} onClick={cancelarTrocaDeEmail}>
+                  {emailBusy ? "Cancelando…" : "Cancelar a troca"}
+                </button>
+              </div>
+            </div>
+            : !emailAberto
+              ? <div className={styles.securityActions}>
+                <button type="button" className={styles.secondaryButton} onClick={() => { setEmailAberto(true); setEmailErro(""); setEmailAviso(""); }}>
+                  Trocar meu e-mail
+                </button>
+              </div>
+              : <form className={styles.accountForm} onSubmit={pedirTrocaDeEmail}>
+                <label className={styles.formLabel} htmlFor="conta-email-novo">Novo e-mail</label>
+                <input className={styles.formInput} id="conta-email-novo" type="email" autoComplete="email"
+                  inputMode="email" required maxLength={254} placeholder="voce@exemplo.com"
+                  value={emailNovo} onChange={(event) => { setEmailNovo(event.target.value); setEmailErro(""); }} />
+                <label className={styles.formLabel} htmlFor="conta-email-senha">Sua senha</label>
+                <input className={styles.formInput} id="conta-email-senha" type="password" autoComplete="current-password"
+                  required value={emailSenha} onChange={(event) => { setEmailSenha(event.target.value); setEmailErro(""); }} />
+                {mfaEnabled && <>
+                  <label className={styles.formLabel} htmlFor="conta-email-codigo">Código do app autenticador</label>
+                  <input className={styles.formInput} id="conta-email-codigo" inputMode="numeric" autoComplete="one-time-code"
+                    placeholder="6 dígitos" minLength={6} maxLength={32} required
+                    value={emailCodigo} onChange={(event) => { setEmailCodigo(event.target.value); setEmailErro(""); }} />
+                </>}
+                <small className={styles.ticketDate}>
+                  Mandamos um link para o endereço novo e um aviso para o atual. Quando você confirmar,
+                  todos os aparelhos saem da conta e você entra de novo com a mesma senha.
+                </small>
+                <div className={styles.formFoot}>
+                  <button type="button" className={styles.textButton} onClick={() => {
+                    setEmailAberto(false); setEmailNovo(""); setEmailSenha(""); setEmailCodigo(""); setEmailErro("");
+                  }}>Deixar como está</button>
+                  <button className={styles.primaryButton} type="submit" disabled={emailBusy || emailNovo.trim() === "" || emailSenha === ""}>
+                    {emailBusy ? "Enviando…" : "Enviar link de confirmação"}
+                  </button>
+                </div>
+              </form>}
+          {emailErro && <p className={styles.error} role="alert">{emailErro}</p>}
+          {emailAviso && <p className={styles.notice} role="status">{emailAviso}</p>}
+        </div>
+      </section>
+
+      {/* Aparelhos conectados. A sessão dura 12 horas, então a lista é curta de propósito —
+          serve para a pergunta "esqueci a conta aberta em algum lugar?". */}
+      <section className={styles.panel} aria-labelledby="conta-aparelhos">
+        <div className={styles.panelHeader}>
+          <div className={styles.sectionTitle}>
+            <MonitorSmartphone size={17} aria-hidden="true" />
+            <div><h2 id="conta-aparelhos">Aparelhos conectados</h2><p>Onde sua conta está aberta agora.</p></div>
+          </div>
+        </div>
+        <div className={styles.detail}>
+          {sessoes === null
+            ? <div className={styles.securityActions}>
+              <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={carregarSessoes}>
+                {sessoesBusy ? "Procurando…" : "Ver aparelhos conectados"}
+              </button>
+            </div>
+            : <>
+              <ul className={styles.deviceList}>
+                {sessoes.map((sessao) => (
+                  <li key={`${sessao.aparelho}-${sessao.entrouEm ?? ""}`} data-atual={sessao.atual ? "sim" : "nao"}>
+                    <strong>{sessao.aparelho}{sessao.atual ? " · este aqui" : ""}</strong>
+                    <small className={styles.ticketDate}>
+                      {sessao.entrouEm ? `Entrou em ${formatarData(sessao.entrouEm)}` : "Entrada sem registro"}
+                      {sessao.ip ? ` · ${sessao.ip}` : ""}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+              <div className={styles.securityActions}>
+                <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={carregarSessoes}>
+                  {sessoesBusy ? "Atualizando…" : "Atualizar"}
+                </button>
+                {sessoes.length > 1 && <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={sairDosOutros}>
+                  Sair dos outros aparelhos
+                </button>}
+              </div>
+            </>}
+          {sessoesErro && <p className={styles.error} role="alert">{sessoesErro}</p>}
+          {sessoesAviso && <p className={styles.notice} role="status">{sessoesAviso}</p>}
+        </div>
+      </section>
+
       <section className={`${styles.panel} ${styles.securityPanel}`} aria-labelledby="conta-privacidade">
         <div className={styles.securityTop}><h2 id="conta-privacidade">Privacidade e dados</h2></div>
         <p>
-          Você pode pedir a qualquer momento a cópia ou a correção dos seus dados — é um direito seu pela LGPD.
-          Abra um chamado no atendimento ou escreva para <a className={styles.notice} href="mailto:oi@orange.com.br">oi@orange.com.br</a>.
+          Você pode baixar aqui mesmo uma cópia de tudo que a Orange guarda sobre você — conta, pedidos,
+          atendimentos, cupons e os e-mails que enviamos. É um direito seu pela LGPD, e não precisa de chamado.
+          Para corrigir algo que não dá para editar nesta tela, escreva para <a className={styles.notice} href="mailto:orange@bebaorange.com">orange@bebaorange.com</a>.
           {identity.termsAcceptedAt
             ? ` Você aceitou os Termos e a Política de privacidade em ${formatarData(identity.termsAcceptedAt)}.`
             : ""}
         </p>
-        <div className={styles.securityActions}>
-          <a className={styles.secondaryButton} href="/privacidade">Política de privacidade</a>
-          <a className={styles.secondaryButton} href="/cookies">Preferências de cookies</a>
-          <a className={styles.secondaryButton} href="/termos">Termos de uso</a>
-        </div>
+        {!exportAberto
+          ? <div className={styles.securityActions}>
+            <button type="button" className={styles.secondaryButton} onClick={() => { setExportAberto(true); setExportErro(""); setExportAviso(""); }}>
+              Baixar meus dados
+            </button>
+            <a className={styles.secondaryButton} href="/privacidade">Política de privacidade</a>
+            <a className={styles.secondaryButton} href="/cookies">Preferências de cookies</a>
+            <a className={styles.secondaryButton} href="/termos">Termos de uso</a>
+          </div>
+          : <form className={styles.accountForm} onSubmit={exportarDados}>
+            <label className={styles.formLabel} htmlFor="export-senha">Confirme sua senha</label>
+            <input className={styles.formInput} id="export-senha" type="password" autoComplete="current-password"
+              required value={exportSenha} onChange={(event) => { setExportSenha(event.target.value); setExportErro(""); }} />
+            {mfaEnabled && <>
+              <label className={styles.formLabel} htmlFor="export-codigo">Código do app autenticador</label>
+              <input className={styles.formInput} id="export-codigo" inputMode="numeric" autoComplete="one-time-code"
+                placeholder="6 dígitos" minLength={6} maxLength={32} required
+                value={exportCodigo} onChange={(event) => { setExportCodigo(event.target.value); setExportErro(""); }} />
+            </>}
+            <small className={styles.ticketDate}>
+              O arquivo reúne seu endereço, telefone, pedidos e conversas num lugar só, então pedimos a senha
+              de novo. Senha e códigos de recuperação não entram nele.
+            </small>
+            <div className={styles.formFoot}>
+              <button type="button" className={styles.textButton} onClick={() => {
+                setExportAberto(false); setExportSenha(""); setExportCodigo(""); setExportErro("");
+              }}>Agora não</button>
+              <button className={styles.primaryButton} type="submit" disabled={exportBusy || exportSenha === ""}>
+                {exportBusy ? "Gerando…" : "Baixar arquivo (.json)"}
+              </button>
+            </div>
+          </form>}
+        {exportErro && <p className={styles.error} role="alert">{exportErro}</p>}
+        {exportAviso && <p className={styles.notice} role="status">{exportAviso}</p>}
       </section>
 
       {/* Exclusão da conta: fica por último e separado do resto, porque é a única ação

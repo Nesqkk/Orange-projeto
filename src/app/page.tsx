@@ -366,7 +366,7 @@ export default function Home() {
               >
                 Assinar {plan.name} <ArrowRight size={16} aria-hidden="true" />
               </a>
-              <a className="plan-link" href={`mailto:oi@orange.com.br?subject=${encodeURIComponent(`Dúvida sobre o plano ${plan.name}`)}`}>
+              <a className="plan-link" href={`mailto:orange@bebaorange.com?subject=${encodeURIComponent(`Dúvida sobre o plano ${plan.name}`)}`}>
                 Tenho uma dúvida
               </a>
             </article>
@@ -528,7 +528,7 @@ export default function Home() {
         <div className="footer-main" data-reveal>
           <a className="brand brand-symbol-only" href="#inicio" aria-label="Voltar ao início"><LogoOrange className="footer-logo" /></a>
           <p>Fruta de verdade.<br />Uma vida mais viva.</p>
-          <a href="mailto:oi@orange.com.br">oi@orange.com.br <ArrowRight size={14} aria-hidden="true" /></a>
+          <a href="mailto:orange@bebaorange.com">orange@bebaorange.com <ArrowRight size={14} aria-hidden="true" /></a>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Orange. Feito com frescor.</span>

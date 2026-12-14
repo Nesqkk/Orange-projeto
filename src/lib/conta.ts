@@ -16,6 +16,8 @@ export type Identidade = {
   whatsapp?: string | null;
   whatsappLabel?: string | null;
   emailVerified?: boolean;
+  /** Endereço novo esperando confirmação no link que foi enviado para ele. */
+  pendingEmail?: string | null;
   createdAt?: string | null;
   /** Quando a pessoa aceitou os Termos e a Privacidade. Null nas contas criadas antes do aceite. */
   termsAcceptedAt?: string | null;

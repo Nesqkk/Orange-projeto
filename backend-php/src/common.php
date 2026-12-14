@@ -312,6 +312,11 @@ function orange_identity(array $user): array
     if (array_key_exists('emailVerified', $user)) {
         $identity['emailVerified'] = (bool) $user['emailVerified'];
     }
+    // Endereço novo esperando confirmação (src/account.php). A tela precisa dele para
+    // mostrar "aguardando confirmação" e oferecer o cancelamento.
+    if (array_key_exists('pendingEmail', $user)) {
+        $identity['pendingEmail'] = $user['pendingEmail'];
+    }
     if (array_key_exists('createdAt', $user)) {
         $identity['createdAt'] = orange_iso_date($user['createdAt'] === null ? null : (string) $user['createdAt']);
     }
@@ -418,8 +423,8 @@ function orange_auth_user(bool $adminOnly = false): array
     $statement = orange_db()->prepare(
         'SELECT u.id, u.email, u.name, u.whatsapp, u.emailVerified, u.role, u.adminLevel, u.permissions,
                 u.disabledAt, u.mfaEnabled, u.mustChangePassword, u.mfaRequired, u.lastLoginAt, u.createdAt, u.createdBy,
-                u.termsAcceptedAt, u.deletionRequestedAt, u.deletionScheduledAt,
-                s.id AS sessionId, s.expiresAt, s.elevatedUntil
+                u.termsAcceptedAt, u.pendingEmail, u.deletionRequestedAt, u.deletionScheduledAt,
+                s.id AS sessionId, s.expiresAt, s.elevatedUntil, s.lastSeenAt
          FROM auth_sessions s JOIN users u ON u.id = s.userId
          WHERE s.tokenHash = ? LIMIT 1',
     );
@@ -449,7 +454,14 @@ function orange_auth_user(bool $adminOnly = false): array
     }
     // "Modo seguro": por alguns minutos depois de confirmar a senha, a sessão pode mexer na equipe.
     $user['elevated'] = $user['elevatedUntil'] !== null && orange_timestamp((string) $user['elevatedUntil']) > time();
-    unset($user['sessionId'], $user['expiresAt'], $user['disabledAt'], $user['elevatedUntil']);
+    // Último uso da sessão, para a lista de aparelhos conectados dizer algo útil. Só grava
+    // quando o registro está velho: sem isso seria um UPDATE em toda requisição autenticada.
+    $visto = $user['lastSeenAt'] === null ? 0 : orange_timestamp((string) $user['lastSeenAt']);
+    if (time() - $visto > 300) {
+        $marcar = orange_db()->prepare('UPDATE auth_sessions SET lastSeenAt = ? WHERE id = ?');
+        $marcar->execute([orange_now(), $user['sessionId']]);
+    }
+    unset($user['sessionId'], $user['expiresAt'], $user['disabledAt'], $user['elevatedUntil'], $user['lastSeenAt']);
     $user['mfaEnabled'] = (bool) $user['mfaEnabled'];
     $user['mustChangePassword'] = (bool) $user['mustChangePassword'];
     $user['mfaRequired'] = (bool) $user['mfaRequired'];
@@ -462,14 +474,22 @@ function orange_create_session(array $user): array
     $expires = time() + 12 * 60 * 60;
     $delete = orange_db()->prepare('DELETE FROM auth_sessions WHERE expiresAt <= ?');
     $delete->execute([orange_now()]);
+    // userAgent/ip existem para a pessoa reconhecer o aparelho na lista de conectados.
+    // O User-Agent é texto que o cliente manda: entra cortado em 255 e só é lido de volta
+    // por orange_session_device, que devolve rótulos fixos em vez do texto recebido.
+    $agente = substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
     $statement = orange_db()->prepare(
-        'INSERT INTO auth_sessions (id, tokenHash, userId, expiresAt) VALUES (?, ?, ?, ?)',
+        'INSERT INTO auth_sessions (id, tokenHash, userId, expiresAt, userAgent, ip, lastSeenAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
     $statement->execute([
         orange_uuid(),
         hash('sha256', $token),
         $user['id'],
         gmdate('Y-m-d H:i:s', $expires),
+        $agente === '' ? null : $agente,
+        orange_client_ip() ?: null,
+        orange_now(),
     ]);
     orange_set_cookie('orange_session', $token, $expires);
     orange_clear_cookie('orange_mfa_challenge');

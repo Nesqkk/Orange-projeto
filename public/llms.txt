@@ -20,7 +20,7 @@
 
 ## Atendimento
 
-- E-mail: [oi@orange.com.br](mailto:oi@orange.com.br)
+- E-mail: [orange@bebaorange.com](mailto:orange@bebaorange.com)
 - Conta: https://app.bebaorange.com/cadastro
 - Login: https://app.bebaorange.com/login
 

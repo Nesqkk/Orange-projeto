@@ -20,7 +20,7 @@ export default function ContactPage() {
     <SiteInfoPage eyebrow="FALE COM A ORANGE" title="Estamos por aqui." intro="Use o e-mail abaixo para dúvidas sobre o site, sua conta ou solicitações de suporte.">
       <section>
         <h2>Atendimento</h2>
-        <p><a href="mailto:oi@orange.com.br">oi@orange.com.br</a></p>
+        <p><a href="mailto:orange@bebaorange.com">orange@bebaorange.com</a></p>
         <p>Se você já tem uma conta, também pode acompanhar e responder solicitações pela <a href="/central-de-operacoes">Central de Operações</a>.</p>
       </section>
       <section>

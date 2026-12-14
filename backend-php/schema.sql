@@ -17,6 +17,7 @@ CREATE TABLE `users` (
   `mfaPendingSecret` TEXT NULL,
   `mfaBackupCodes` TEXT NULL,
   `emailVerified` BOOLEAN NOT NULL DEFAULT false,
+  `pendingEmail` VARCHAR(191) NULL,
   `termsAcceptedAt` DATETIME(3) NULL,
   `termsVersion` VARCHAR(20) NULL,
   `utmSource` VARCHAR(100) NULL,
@@ -57,6 +58,9 @@ CREATE TABLE `auth_sessions` (
   `userId` VARCHAR(191) NOT NULL,
   `expiresAt` DATETIME(3) NOT NULL,
   `elevatedUntil` DATETIME(3) NULL,
+  `userAgent` VARCHAR(255) NULL,
+  `ip` VARCHAR(45) NULL,
+  `lastSeenAt` DATETIME(3) NULL,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY `auth_sessions_tokenHash_key` (`tokenHash`),
   KEY `auth_sessions_userId_idx` (`userId`),
@@ -104,6 +108,22 @@ CREATE TABLE `email_verification_tokens` (
   KEY `email_verification_tokens_expiresAt_idx` (`expiresAt`),
   PRIMARY KEY (`id`),
   CONSTRAINT `email_verification_tokens_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- Troca do e-mail de entrada. Tabela separada de email_verification_tokens de propósito:
+-- um link de troca nunca pode servir como confirmação do cadastro, nem o contrário.
+CREATE TABLE `email_change_tokens` (
+  `id` VARCHAR(191) NOT NULL,
+  `tokenHash` CHAR(64) NOT NULL,
+  `userId` VARCHAR(191) NOT NULL,
+  `expiresAt` DATETIME(3) NOT NULL,
+  `usedAt` DATETIME(3) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY `email_change_tokens_tokenHash_key` (`tokenHash`),
+  KEY `email_change_tokens_userId_idx` (`userId`),
+  KEY `email_change_tokens_expiresAt_idx` (`expiresAt`),
+  PRIMARY KEY (`id`),
+  CONSTRAINT `email_change_tokens_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE `support_tickets` (

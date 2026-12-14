@@ -20,7 +20,7 @@ export default function WebMcpTools() {
     execute: () => ({
       name: "Orange",
       summary: "Projeto de marca de bebidas de laranja com uma experiência digital de apresentação.",
-      contact: "oi@orange.com.br",
+      contact: "orange@bebaorange.com",
       note: "Os preços, planos e depoimentos exibidos no site são fictícios ou demonstrativos; não representam uma oferta comercial real.",
       pages,
     }),
@@ -49,7 +49,7 @@ export default function WebMcpTools() {
     description: "Returns the public Orange support contact and the contact page URL.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
-    execute: () => ({ email: "oi@orange.com.br", contactPage: "https://app.bebaorange.com/contato" }),
+    execute: () => ({ email: "orange@bebaorange.com", contactPage: "https://app.bebaorange.com/contato" }),
   });
 
   return null;

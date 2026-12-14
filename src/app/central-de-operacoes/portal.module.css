@@ -377,6 +377,20 @@
 .deletePanel .accountForm { margin-top: 16px; }
 .deleteFinePrint { color: #857e76 !important; font-size: 11px !important; }
 
+/* Troca de e-mail esperando confirmação. Laranja de aviso, igual ao accountAlert: é um
+   estado passageiro e reversível, nada parecido com a exclusão. */
+.pendingEmail { margin-top: 12px; padding: 13px 15px; border: 1px solid #ff8a1f33; border-radius: 10px; background: #ff8a1f0f; }
+.pendingEmail p { margin: 0 0 11px; color: #b1aaa2; font-size: 12px; line-height: 1.65; }
+.pendingEmail p strong { color: #f5f2ed; }
+.pendingEmail .securityActions { margin: 0; }
+
+/* Aparelhos conectados. O "este aqui" é texto, não só a borda: quem não enxerga a cor
+   precisa saber qual linha é a sessão em uso antes de clicar em "sair dos outros". */
+.deviceList { display: grid; gap: 9px; margin: 14px 0 16px; padding: 0; list-style: none; }
+.deviceList li { display: grid; gap: 3px; padding: 11px 13px; border: 1px solid #ffffff12; border-radius: 10px; background: #ffffff06; }
+.deviceList li[data-atual="sim"] { border-color: #ff8a1f40; background: #ff8a1f0d; }
+.deviceList strong { color: #e8e3dc; font-size: 13px; font-weight: 600; }
+
 @media (max-width: 760px) {
   /* A ação do cabeçalho desce para baixo do título em vez de apertar as duas. */
   .panelHeader { flex-wrap: wrap; }

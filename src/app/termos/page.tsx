@@ -26,7 +26,7 @@ export default function TermsPage() {
       <section>
         <h2>Contas e suporte</h2>
         <p>Informe dados corretos ao criar sua conta, proteja suas credenciais e use a conta para solicitações legítimas. A Central de Operações permite abrir e acompanhar solicitações de suporte.</p>
-        <p>Se notar acesso indevido ou não conseguir entrar, fale com <a href="mailto:oi@orange.com.br">oi@orange.com.br</a>.</p>
+        <p>Se notar acesso indevido ou não conseguir entrar, fale com <a href="mailto:orange@bebaorange.com">orange@bebaorange.com</a>.</p>
       </section>
       <section>
         <h2>Uso permitido</h2>
@@ -36,7 +36,7 @@ export default function TermsPage() {
       <section>
         <h2>Pré-venda do Kit Founders</h2>
         <p>A pré-venda é uma compra de verdade: você paga no momento do pedido, pelo Mercado Pago, e retira o kit num ponto da Orange. O preço, o número de parcelas, o limite de unidades e a disponibilidade são os exibidos na página do kit no momento do pedido, e a confirmação chega por e-mail com o código do pedido e o número da edição.</p>
-        <p>Como é uma compra à distância, você pode desistir em até 7 dias corridos contados do pagamento ou da retirada, com devolução integral do valor, conforme o art. 49 do Código de Defesa do Consumidor. Para desistir, escreva para <a href="mailto:oi@orange.com.br?subject=Desist%C3%AAncia%20Kit%20Founders">oi@orange.com.br</a> com o código do pedido. Se o kit não puder ser entregue, devolvemos o valor pago.</p>
+        <p>Como é uma compra à distância, você pode desistir em até 7 dias corridos contados do pagamento ou da retirada, com devolução integral do valor, conforme o art. 49 do Código de Defesa do Consumidor. Para desistir, escreva para <a href="mailto:orange@bebaorange.com?subject=Desist%C3%AAncia%20Kit%20Founders">orange@bebaorange.com</a> com o código do pedido. Se o kit não puder ser entregue, devolvemos o valor pago.</p>
         <p>Produto alimentício: depois de retirado e com a embalagem aberta, a devolução por simples arrependimento não se aplica; problemas de qualidade, prazo ou integridade são resolvidos conforme o Código de Defesa do Consumidor.</p>
       </section>
       <section>
@@ -64,7 +64,7 @@ export default function TermsPage() {
       </section>
       <section>
         <h2>Contato</h2>
-        <p>Dúvidas sobre estes termos podem ser enviadas para <a href="mailto:oi@orange.com.br?subject=Termos%20de%20uso">oi@orange.com.br</a>.</p>
+        <p>Dúvidas sobre estes termos podem ser enviadas para <a href="mailto:orange@bebaorange.com?subject=Termos%20de%20uso">orange@bebaorange.com</a>.</p>
         <p>Atualizado em 5 de dezembro de 2026.</p>
       </section>
     </SiteInfoPage>

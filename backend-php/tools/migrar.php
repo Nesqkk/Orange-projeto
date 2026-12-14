@@ -9,7 +9,9 @@ declare(strict_types=1);
  *
  * Uso no cron, com o nome do arquivo em migrations/ como primeiro argumento:
  *
- *   /opt/alt/php83/usr/bin/php .../tools/migrar.php 2026-12-08-14-termos-e-exclusao-de-conta.sql
+ *   /opt/alt/php83/usr/bin/php .../tools/migrar.php <arquivo.sql> <tabela[.coluna],...>
+ *
+ * O 2o argumento lista o que a migration precisa ter criado; o resumo falha se faltar.
  *
  * Idempotente: as migrations do projeto usam IF NOT EXISTS, então rodar de novo não faz
  * nada. O cron guarda apenas a ÚLTIMA linha da saída, por isso o resumo sai no fim, numa
@@ -61,10 +63,28 @@ try {
     $novas = array_values(array_diff($depois, $antes));
     $anotar('depois: ' . implode(',', $depois));
 
-    $esperadas = ['termsAcceptedAt', 'termsVersion', 'deletionRequestedAt', 'deletionScheduledAt'];
-    $faltando = array_values(array_diff($esperadas, $depois));
+    // O que a migration precisa ter criado, no segundo argumento: itens separados por
+    // vírgula, cada um "tabela" ou "tabela.coluna". Sem isto o resumo diria "OK" mesmo
+    // se o ALTER tivesse passado batido, que foi o risco da versão anterior deste arquivo.
+    $esperadas = array_values(array_filter(array_map('trim', explode(',', (string) ($argv[2] ?? '')))));
+    $faltando = [];
+    foreach ($esperadas as $alvo) {
+        [$tabela, $coluna] = array_pad(explode('.', $alvo, 2), 2, null);
+        if (!preg_match('/^\\w+$/', (string) $tabela) || ($coluna !== null && !preg_match('/^\\w+$/', $coluna))) {
+            $faltando[] = $alvo . ' (nome inválido)';
+            continue;
+        }
+        $existe = $db->query('SHOW TABLES LIKE ' . $db->quote((string) $tabela))->fetchColumn() !== false;
+        if ($existe && $coluna !== null) {
+            $existe = $db->query('SHOW COLUMNS FROM `' . $tabela . '` LIKE ' . $db->quote($coluna))->fetchColumn() !== false;
+        }
+        if (!$existe) {
+            $faltando[] = $alvo;
+        }
+    }
+    $conferido = $esperadas === [] ? 'nada conferido (sem 2o argumento)' : count($esperadas) . ' item(ns) conferido(s)';
     $resumo = $faltando === []
-        ? 'migrar OK ' . $nome . ' | novas=' . (implode(',', $novas) ?: 'nenhuma, ja existiam') . ' | todas as 4 colunas presentes'
+        ? 'migrar OK ' . $nome . ' | novas em users=' . (implode(',', $novas) ?: 'nenhuma') . ' | ' . $conferido
         : 'migrar INCOMPLETA ' . $nome . ' | faltando=' . implode(',', $faltando);
     $anotar($resumo);
     echo $resumo . PHP_EOL;

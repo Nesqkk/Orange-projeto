@@ -221,7 +221,7 @@ export default function CookiesPage() {
         <h2>Contato e atualizações</h2>
         <p>
           Dúvidas e pedidos sobre cookies e dados pessoais:{" "}
-          <a href="mailto:oi@orange.com.br?subject=Pol%C3%ADtica%20de%20Cookies">oi@orange.com.br</a>. Veja
+          <a href="mailto:orange@bebaorange.com?subject=Pol%C3%ADtica%20de%20Cookies">orange@bebaorange.com</a>. Veja
           também a página de <a href="/privacidade">Privacidade</a> e os <a href="/termos">Termos de uso</a>.
         </p>
         <p>

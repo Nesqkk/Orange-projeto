@@ -7,6 +7,7 @@ Disallow: /cadastro
 Disallow: /esqueci-senha
 Disallow: /redefinir-senha
 Disallow: /confirmar-email
+Disallow: /trocar-email
 Disallow: /kit-founders/pedido
 
 Content-Signal: search=yes, ai-train=no
