@@ -36,6 +36,8 @@ export const novidades: Novidade[] = [
       "Baixar meus dados: um arquivo com sua conta, pedidos, atendimentos, cupons e os e-mails que enviamos.",
       "Trocar o e-mail de entrada, confirmando no endereço novo.",
       "Ver os aparelhos conectados e tirar a conta dos outros com um clique.",
+      "Escolher receber as novidades no WhatsApp: uma caixa nova em Minha conta, desligada. Seu número segue servindo só para pedidos e atendimento até você ligar isso.",
+      "Esta página de novidades, com tudo que muda no site e a data de cada mudança.",
       "Nosso e-mail de contato mudou para orange@bebaorange.com — o anterior não chegava até a gente.",
     ],
     importante: true,
