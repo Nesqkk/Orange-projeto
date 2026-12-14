@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CustomerOperations } from "@/components/customer-operations";
 import { apiFetch } from "@/lib/api";
+import { pegarDepoisDoLogin } from "@/lib/depois-do-login";
 
 type Customer = { email: string; name?: string | null; role: string; mfaEnabled: boolean };
 
@@ -25,6 +26,12 @@ export function ProtectedCustomer() {
         if (!active) return;
         if (user.role === "ADMIN") {
           router.replace("/admin");
+          return;
+        }
+        // O login com Google sempre termina aqui: se o cliente veio do checkout, volta para ele.
+        const voltar = pegarDepoisDoLogin();
+        if (voltar) {
+          router.replace(voltar);
           return;
         }
         setCustomer(user);

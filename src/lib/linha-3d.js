@@ -160,24 +160,34 @@ let medida = '';
 const tamanho = () => { const w = canvas.clientWidth, h = canvas.clientHeight, pr = renderer.getPixelRatio(), m = `${w}x${h}x${pr}`; if (w && h && m !== medida) { medida = m; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function montarMiniaturas() {
+  // 4 desenhos + 4 PNGs do canvas: caro no celular (tela 3x). Só faz se alguém for usar as miniaturas.
+  if (!opcoes.aoMiniaturas) { irPara(0, true); return; }
   tamanho(); const lista = [];
   PRODUTOS[prod].angulos.forEach((a, i) => { irPara(i, true); ctl.update(); renderer.render(scene, cam); let img = ''; try { img = canvas.toDataURL('image/png'); } catch (e) {} lista.push({ nome: a[0], img }); });
   irPara(0, true); opcoes.aoMiniaturas?.(lista);
 }
-let raf = 0;
+let raf = 0, visivel = true, compilado = false;
+// Fora da tela não desenha nada (antes girava a 60 quadros por segundo o tempo todo, gastando bateria e
+// disputando a rolagem no celular). Volta sozinho quando reaparece.
+const io = new IntersectionObserver(([e]) => { visivel = e.isIntersecting; }); io.observe(canvas);
 (function quadro() {
-  raf = requestAnimationFrame(quadro); tamanho();
+  raf = requestAnimationFrame(quadro);
+  if (!visivel || !compilado) return;
+  tamanho();
   if (destino) { const k = calmo ? 1 : .12; destino.t += k; cam.position.lerp(destino.cam, k); ctl.target.lerp(destino.alvo, k);
     atual.copo = atual.copo.map((v, i) => v + (destino.copo[i] - v) * k); atual.tampa = atual.tampa.map((v, i) => v + (destino.tampa[i] - v) * k); pose(atual); if (destino.t > 4) destino = null; }
   ctl.update(); renderer.render(scene, cam);
 })();
 montar();
+// Shaders compilados em paralelo pela placa de vídeo antes do primeiro desenho: sem isso, o primeiro quadro
+// compilava os 9 materiais na hora e travava a página (~1 s no celular). Sem suporte, compila no 1º quadro.
+renderer.compileAsync(scene, cam).catch(() => {}).finally(() => { compilado = true; });
 return {
   produto(p) { prod = p; montar(); },
   cor(c) { aplicarCor(c); },
   numero(n) { numero = n; aplicarCor(cor); },
   irPara(i) { irPara(i); },
   zoom(f) { destino = null; cam.position.sub(ctl.target).multiplyScalar(f).add(ctl.target); },
-  destruir() { cancelAnimationFrame(raf); ctl.dispose(); scene.traverse((o) => { o.geometry?.dispose(); }); Object.values(M).forEach((m) => m.dispose()); tx.col.dispose(); tx.rm.dispose(); renderer.dispose(); },
+  destruir() { cancelAnimationFrame(raf); io.disconnect(); ctl.dispose(); scene.traverse((o) => { o.geometry?.dispose(); }); Object.values(M).forEach((m) => m.dispose()); tx.col.dispose(); tx.rm.dispose(); renderer.dispose(); },
 };
 }

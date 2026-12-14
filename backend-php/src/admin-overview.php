@@ -8,14 +8,14 @@ function orange_admin_overview(string $method, string $path): bool
 {
     // Diagnóstico do e-mail: conecta, faz login e testa remetente/destinatário sem enviar nada.
     if ($path === '/api/admin/smtp-check' && $method === 'GET') {
-        $admin = orange_auth_user(true);
+        $admin = orange_require_permission('emails.view');
         orange_rate_limit('smtp-check', 5, 60);
         orange_json(200, orange_smtp_check($admin['email']));
     }
     if ($path !== '/api/admin/overview' || $method !== 'GET') {
         return false;
     }
-    orange_auth_user(true);
+    orange_require_permission('dashboard.view');
     $db = orange_db();
     $since30 = gmdate('Y-m-d H:i:s', time() - 30 * 86400);
     $since7 = gmdate('Y-m-d H:i:s', time() - 7 * 86400);

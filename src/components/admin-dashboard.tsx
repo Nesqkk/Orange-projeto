@@ -11,6 +11,15 @@ import { AdminSupport } from "@/components/admin-support";
 import { AdminCustomers } from "@/components/admin-customers";
 import { AdminMfaSettings } from "@/components/admin-mfa-settings";
 import { AdminBroadcasts } from "@/components/admin-broadcasts";
+import { AdminTeam } from "@/components/admin-team";
+import { AdminCoupons } from "@/components/admin-coupons";
+import { AdminOrders } from "@/components/admin-orders";
+import { AdminMetrics } from "@/components/admin-metrics";
+import { AdminEmailLog } from "@/components/admin-email-log";
+import { AdminApiErrors } from "@/components/admin-api-errors";
+import { AdminPickup } from "@/components/admin-pickup";
+import { AdminAudit } from "@/components/admin-audit";
+import { AdminProducts } from "@/components/admin-products";
 import { apiFetch } from "@/lib/api";
 
 interface Plan {
@@ -32,7 +41,7 @@ interface OverviewData {
   recentCustomers: { id: string; name: string | null; email: string; createdAt: string; emailVerified: boolean }[];
 }
 
-interface AdminDashboardProps { adminEmail: string; mfaEnabled: boolean }
+interface AdminDashboardProps { adminEmail: string; mfaEnabled: boolean; adminLevel?: string; permissions?: string[] }
 
 const statusLabels: Record<TicketStatus, string> = { OPEN: "Abertos", IN_PROGRESS: "Em atendimento", RESOLVED: "Resolvidos", CLOSED: "Encerrados" };
 const statusSingular: Record<TicketStatus, string> = { OPEN: "Aberto", IN_PROGRESS: "Em atendimento", RESOLVED: "Resolvido", CLOSED: "Encerrado" };
@@ -88,9 +97,18 @@ const viewContent: Record<DashboardView, { kicker: string; title: ReactNode; pla
   security: { kicker: "Proteção da conta", title: <>Acesso <span>seguro.</span></>, plain: "Segurança", description: "Proteja o acesso à sua conta administrativa." },
   machines: { kicker: "Em breve", title: <>Máquinas <span>conectadas.</span></>, plain: "Máquinas", description: "Estrutura pronta para os refrigeradores da operação." },
   connection: { kicker: "Em breve", title: <>Integrações <span>do sistema.</span></>, plain: "Integrações", description: "Prepare a conexão com o sistema da sua operação." },
+  team: { kicker: "Equipe", title: <>Quem cuida <span>da Orange.</span></>, plain: "Equipe", description: "Crie contas da equipe, defina o nível de acesso e o que cada pessoa pode fazer." },
+  coupons: { kicker: "Marketing", title: <>Cupons <span>de desconto.</span></>, plain: "Cupons", description: "Crie e acompanhe cupons, incluindo os 10% de boas-vindas." },
+  orders: { kicker: "Vendas", title: <>Pedidos <span>da pré-venda.</span></>, plain: "Pedidos", description: "Pagamentos, entrega e retirada do Kit Founders." },
+  metrics: { kicker: "Marketing", title: <>De onde vêm <span>os leads.</span></>, plain: "Métricas", description: "Cadastros por dia, confirmação e origem de cada campanha." },
+  emails: { kicker: "Sistema", title: <>E-mails <span>enviados.</span></>, plain: "E-mails enviados", description: "Histórico de envios, falhas e reenvio da confirmação." },
+  errors: { kicker: "Sistema", title: <>Erros <span>da API.</span></>, plain: "Erros da API", description: "As últimas falhas registradas no servidor." },
+  pickup: { kicker: "Operação", title: <>Pontos <span>de retirada.</span></>, plain: "Pontos de retirada", description: "Locais, horários e máquinas onde o cliente pega a Orange." },
+  products: { kicker: "Vendas", title: <>Kit <span>Founders.</span></>, plain: "Kit Founders", description: "Preço, parcelas, foto e se está à venda na página da pré-venda." },
+  audit: { kicker: "Sistema", title: <>Registro <span>de ações.</span></>, plain: "Auditoria", description: "Quem fez o quê no painel, e quando." },
 };
 
-export function AdminDashboard({ adminEmail, mfaEnabled }: AdminDashboardProps) {
+export function AdminDashboard({ adminEmail, mfaEnabled, adminLevel, permissions }: AdminDashboardProps) {
   const router = useRouter();
   const [activeView, setActiveView] = useState<DashboardView>("overview");
   const [darkMode, setDarkMode] = useState(true);
@@ -263,7 +281,7 @@ export function AdminDashboard({ adminEmail, mfaEnabled }: AdminDashboardProps) 
 
   return (
     <div className={`app-shell ${darkMode ? "theme-dark" : "theme-light"}`}>
-      <Sidebar activeView={activeView} onNavigate={navigate} onLogout={logout} badges={{ support: pending }} />
+      <Sidebar activeView={activeView} onNavigate={navigate} onLogout={logout} badges={{ support: pending }} permissions={permissions} />
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumb"><span>ORANGE</span><span className="breadcrumb-separator">/</span><strong>{heading.plain}</strong></div>
@@ -293,6 +311,15 @@ export function AdminDashboard({ adminEmail, mfaEnabled }: AdminDashboardProps) 
           {activeView === "customers" && <AdminCustomers />}
           {activeView === "broadcasts" && <AdminBroadcasts />}
           {activeView === "connection" && <Connection onConnect={openConnection} />}
+          {activeView === "team" && <AdminTeam adminEmail={adminEmail} adminLevel={adminLevel} />}
+          {activeView === "coupons" && <AdminCoupons />}
+          {activeView === "orders" && <AdminOrders />}
+          {activeView === "metrics" && <AdminMetrics />}
+          {activeView === "emails" && <AdminEmailLog />}
+          {activeView === "errors" && <AdminApiErrors />}
+          {activeView === "pickup" && <AdminPickup />}
+          {activeView === "audit" && <AdminAudit />}
+          {activeView === "products" && <AdminProducts />}
           <footer className="page-footer"><span>ORANGE <i>·</i> PAINEL ADMINISTRATIVO</span><span>O LADO MAIS VIVO DA SUA ROTINA <span className="footer-dot" /></span></footer>
         </div>
       </main>

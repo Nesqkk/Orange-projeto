@@ -13,7 +13,7 @@ export default function GarrafaMontagem() {
     if (!canvas) return;
     let g: ReturnType<typeof iniciarGarrafa> | null = null;
     try {
-      g = iniciarGarrafa(canvas, { glb: "/garrafa-orange.glb", piso: false, balanco: 0.15, intro: true });
+      g = iniciarGarrafa(canvas, { glb: "/garrafa-orange.glb.gz", piso: false, balanco: 0.15, intro: true });
     } catch {
       return;
     }

@@ -107,6 +107,11 @@ function orange_add_ticket_message(array $user, string $ticketId, array $body): 
     if ($length < 2 || $length > 4000) {
         orange_fail(400, 'A mensagem precisa ter entre 2 e 4000 caracteres.');
     }
+    // A equipe responde pela mesma rota do cliente: exige a permissão de atendimento.
+    if ($user['role'] === 'ADMIN' && !orange_has_permission($user, 'support.manage')) {
+        orange_fail(403, 'Seu nível de acesso não permite esta ação. Peça ao dono da conta para liberar "'
+            . ORANGE_PERMISSIONS['support.manage'][0] . '".');
+    }
     $statement = orange_db()->prepare('SELECT id, userId, status FROM support_tickets WHERE id = ? LIMIT 1');
     $statement->execute([$ticketId]);
     $ticket = $statement->fetch();
@@ -139,6 +144,13 @@ function orange_add_ticket_message(array $user, string $ticketId, array $body): 
         }
         throw $error;
     }
+    if ($user['role'] === 'ADMIN') {
+        $details = ['caracteres' => $length];
+        if ($nextStatus !== $ticket['status']) {
+            $details['status'] = ['de' => $ticket['status'], 'para' => $nextStatus];
+        }
+        orange_audit($user, 'ticket.reply', 'ticket', $ticketId, $details);
+    }
     orange_json(200, orange_ticket_payload($ticketId, true));
 }
 
@@ -158,7 +170,9 @@ function orange_support_route(string $method, string $path): bool
             orange_fail(400, 'Identificador de solicitação inválido.');
         }
         $ticket = orange_ticket_payload($ticketId, true);
-        if ($user['role'] !== 'ADMIN' && $ticket['userId'] !== $user['id']) {
+        // Conta da equipe sem "Atender chamados" só vê as próprias solicitações, como um cliente.
+        $canSeeAll = $user['role'] === 'ADMIN' && orange_has_permission($user, 'support.manage');
+        if (!$canSeeAll && $ticket['userId'] !== $user['id']) {
             orange_fail(404, 'Solicitação não encontrada.');
         }
         orange_json(200, $ticket);
@@ -167,11 +181,11 @@ function orange_support_route(string $method, string $path): bool
         orange_add_ticket_message(orange_auth_user(), $match[1], orange_body());
     }
     if ($path === '/api/admin/operations/tickets' && $method === 'GET') {
-        orange_auth_user(true);
+        orange_require_permission('support.manage');
         orange_json(200, orange_ticket_list('', [], true));
     }
     if (preg_match('#^/api/admin/operations/tickets/([^/]+)/status$#', $path, $match) === 1 && $method === 'PATCH') {
-        orange_auth_user(true);
+        $admin = orange_require_permission('support.manage');
         $ticketId = $match[1];
         if (!orange_valid_uuid($ticketId)) {
             orange_fail(400, 'Identificador de solicitação inválido.');
@@ -181,14 +195,19 @@ function orange_support_route(string $method, string $path): bool
         if (!in_array($status, ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'], true)) {
             orange_fail(400, 'Status de solicitação inválido.');
         }
+        $check = orange_db()->prepare('SELECT status, subject FROM support_tickets WHERE id = ? LIMIT 1');
+        $check->execute([$ticketId]);
+        $previous = $check->fetch();
+        if (!$previous) {
+            orange_fail(404, 'Solicitação não encontrada.');
+        }
         $update = orange_db()->prepare('UPDATE support_tickets SET status = ?, updatedAt = ? WHERE id = ?');
         $update->execute([$status, orange_now(), $ticketId]);
-        if ($update->rowCount() === 0) {
-            $check = orange_db()->prepare('SELECT id FROM support_tickets WHERE id = ? LIMIT 1');
-            $check->execute([$ticketId]);
-            if (!$check->fetch()) {
-                orange_fail(404, 'Solicitação não encontrada.');
-            }
+        if ($previous['status'] !== $status) {
+            orange_audit($admin, 'ticket.status', 'ticket', $ticketId, [
+                'assunto' => $previous['subject'],
+                'status' => ['de' => $previous['status'], 'para' => $status],
+            ]);
         }
         orange_json(200, orange_ticket_payload($ticketId, true));
     }

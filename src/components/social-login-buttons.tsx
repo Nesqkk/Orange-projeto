@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import styles from "@/app/login/login.module.css";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { leadSourceQuery } from "@/lib/lead-source";
 
 type Providers = { google: boolean; apple: boolean };
 const NOMES = { google: "Google", apple: "Apple" } as const;
@@ -31,6 +32,12 @@ function MarcaApple() {
 export function SocialLoginButtons({ mode = "login" }: { mode?: "login" | "register" }) {
   const [providers, setProviders] = useState<Providers | null>(null);
   const [aviso, setAviso] = useState("");
+  // Origem do lead (UTM/site) vai na URL do Google; montada só no navegador para não quebrar a hidratação.
+  const [googleQuery, setGoogleQuery] = useState("");
+
+  useEffect(() => {
+    setGoogleQuery(leadSourceQuery());
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +55,7 @@ export function SocialLoginButtons({ mode = "login" }: { mode?: "login" | "regis
           <a
             key={provider}
             className={`${styles.socialButton} ${provider === "google" ? styles.socialGoogle : styles.socialApple}`}
-            href={apiUrl(`/api/auth/oauth/${provider}`)}
+            href={apiUrl(`/api/auth/oauth/${provider}${provider === "google" && googleQuery ? `?${googleQuery}` : ""}`)}
             onClick={(e) => {
               if (providers !== null && providers[provider] !== true) { e.preventDefault(); setAviso(`O acesso com ${NOMES[provider]} chega em breve. Por enquanto, use seu e-mail.`); }
             }}
