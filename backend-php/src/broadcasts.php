@@ -254,6 +254,35 @@ function orange_broadcast_audience_sql(): string
             AND NOT EXISTS (SELECT 1 FROM email_unsubscribes x WHERE x.email = u.email)';
 }
 
+/**
+ * Quem aceitou receber novidades no WhatsApp.
+ *
+ * Exige `whatsappNews = 1` E um número: o aceite sozinho não basta, e ter o número
+ * sozinho muito menos — o número é pedido para pedidos e atendimento, e é isso que a
+ * tela da conta promete. Quem pediu para sair da lista de e-mail também fica de fora:
+ * "não quero receber" não é por canal.
+ *
+ * Não envia nada. Devolve nome e número para o painel montar o link wa.me, do mesmo
+ * jeito que o atendimento já faz — a Orange não tem API do WhatsApp, e uma pessoa
+ * continua clicando em cada conversa.
+ */
+function orange_broadcast_whatsapp_audience(PDO $db): array
+{
+    $rows = $db->query(
+        'SELECT u.name, u.whatsapp FROM users u
+         WHERE u.role = \'CUSTOMER\' AND u.whatsappNews = 1 AND u.whatsapp IS NOT NULL AND u.whatsapp <> \'\'
+           AND NOT EXISTS (SELECT 1 FROM email_unsubscribes x WHERE x.email = u.email)
+         ORDER BY u.name IS NULL, u.name LIMIT 500',
+    )->fetchAll();
+    return array_map(static fn (array $row): array => [
+        'name' => $row['name'],
+        'whatsapp' => $row['whatsapp'],
+        'whatsappLabel' => function_exists('orange_whatsapp_label')
+            ? orange_whatsapp_label((string) $row['whatsapp'])
+            : $row['whatsapp'],
+    ], $rows);
+}
+
 function orange_broadcast_payload(array $row): array
 {
     return [
@@ -413,6 +442,9 @@ function orange_broadcast_route(string $method, string $path): bool
     $admin = orange_require_permission('broadcasts.send');
     $db = orange_db();
 
+    if ($path === '/api/admin/broadcasts/whatsapp-audience' && $method === 'GET') {
+        orange_json(200, ['audience' => orange_broadcast_whatsapp_audience($db)]);
+    }
     if ($path === '/api/admin/broadcasts' && $method === 'GET') {
         $audience = (int) $db->query('SELECT COUNT(*) ' . orange_broadcast_audience_sql())->fetchColumn();
         $unsubscribed = (int) $db->query('SELECT COUNT(*) FROM email_unsubscribes')->fetchColumn();

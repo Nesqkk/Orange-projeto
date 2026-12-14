@@ -39,6 +39,7 @@ type Sessao = {
 export function CustomerAccount({ identity, onIdentity }: { identity: Identidade; onIdentity: (next: Identidade) => void }) {
   const [nome, setNome] = useState(identity.name ?? "");
   const [telefone, setTelefone] = useState(identity.whatsappLabel ?? "");
+  const [novidadesWhats, setNovidadesWhats] = useState(identity.whatsappNews === true);
   const [perfilBusy, setPerfilBusy] = useState(false);
   const [perfilAviso, setPerfilAviso] = useState("");
   const [perfilErro, setPerfilErro] = useState("");
@@ -108,7 +109,9 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
 
   const nomeLimpo = nome.trim();
   const telefoneLimpo = telefoneDigitos(telefone);
-  const perfilMudou = nomeLimpo !== (identity.name ?? "").trim() || telefoneLimpo !== telefoneDigitos(identity.whatsapp);
+  const perfilMudou = nomeLimpo !== (identity.name ?? "").trim()
+    || telefoneLimpo !== telefoneDigitos(identity.whatsapp)
+    || novidadesWhats !== (identity.whatsappNews === true);
   const novaSenhaTamanho = Array.from(senhaNova).length;
 
   async function salvarPerfil(event: FormEvent<HTMLFormElement>) {
@@ -117,13 +120,15 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
     try {
       // Manda só o que mudou: a rota recusa campo que ela não conhece e aceita
       // whatsapp: null para apagar o número guardado.
-      const body: { name?: string; whatsapp?: string | null } = {};
+      const body: { name?: string; whatsapp?: string | null; whatsappNews?: boolean } = {};
       if (nomeLimpo !== (identity.name ?? "").trim()) body.name = nomeLimpo;
       if (telefoneLimpo !== telefoneDigitos(identity.whatsapp)) body.whatsapp = telefoneLimpo === "" ? null : telefoneLimpo;
+      if (novidadesWhats !== (identity.whatsappNews === true)) body.whatsappNews = novidadesWhats;
       const atualizado = await sendJson<Identidade>("/api/auth/me", "PATCH", body);
       onIdentity(atualizado);
       setNome(atualizado.name ?? "");
       setTelefone(atualizado.whatsappLabel ?? "");
+      setNovidadesWhats(atualizado.whatsappNews === true);
       setPerfilAviso("Tudo salvo.");
     } catch (caught) {
       setPerfilErro(caught instanceof Error ? caught.message : "Não foi possível salvar seus dados.");
@@ -421,9 +426,24 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
                 <input className={styles.formInput} id="conta-whatsapp" type="tel" inputMode="tel" autoComplete="tel-national"
                   placeholder="(61) 99999-9999"
                   value={telefone} onChange={(event) => { setTelefone(mascararTelefone(event.target.value)); setPerfilAviso(""); setPerfilErro(""); }} />
-                <small className={styles.ticketDate}>Só usamos para falar sobre seus pedidos e atendimentos. Deixe em branco para apagar.</small>
+                <small className={styles.ticketDate}>Usamos para falar sobre seus pedidos e atendimentos. Deixe em branco para apagar.</small>
               </div>
             </div>
+            {/* Aceite separado do número de propósito: o número é pedido para pedidos e
+                atendimento, e é só isso que a linha acima promete. Novidade é outra coisa,
+                então é outra escolha — desligada até a pessoa ligar. */}
+            <label className={styles.newsField}>
+              <input type="checkbox" checked={novidadesWhats} disabled={telefoneLimpo === ""}
+                onChange={(event) => { setNovidadesWhats(event.target.checked); setPerfilAviso(""); setPerfilErro(""); }} />
+              <span>
+                Quero receber as novidades do site no WhatsApp.
+                <small>
+                  {telefoneLimpo === ""
+                    ? "Cadastre um WhatsApp acima para poder escolher isto."
+                    : "Só as mudanças importantes, nunca promoção. Você pode desmarcar quando quiser, ou responder SAIR na conversa."}
+                </small>
+              </span>
+            </label>
             <div className={styles.formFoot}>
               <span className={styles.ticketDate}>E-mail da conta: <strong>{identity.email}</strong>{identity.createdAt ? ` · cliente desde ${formatarData(identity.createdAt)}` : ""}</span>
               <button className={styles.primaryButton} type="submit" disabled={perfilBusy || !perfilMudou}>

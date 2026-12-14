@@ -5,6 +5,7 @@ CREATE TABLE `users` (
   `email` VARCHAR(254) NOT NULL,
   `name` VARCHAR(120) NULL,
   `whatsapp` VARCHAR(20) NULL,
+  `whatsappNews` BOOLEAN NOT NULL DEFAULT false,
   `passwordHash` VARCHAR(191) NOT NULL,
   `role` ENUM('ADMIN', 'CUSTOMER') NOT NULL DEFAULT 'CUSTOMER',
   `adminLevel` ENUM('OWNER', 'MANAGER', 'STAFF') NULL,

@@ -15,6 +15,8 @@ export type Identidade = {
   mfaEnabled: boolean;
   whatsapp?: string | null;
   whatsappLabel?: string | null;
+  /** Aceite para receber as novidades do site no WhatsApp. Começa desligado. */
+  whatsappNews?: boolean;
   emailVerified?: boolean;
   /** Endereço novo esperando confirmação no link que foi enviado para ele. */
   pendingEmail?: string | null;

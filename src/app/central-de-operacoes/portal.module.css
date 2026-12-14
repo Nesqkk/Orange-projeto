@@ -391,6 +391,15 @@
 .deviceList li[data-atual="sim"] { border-color: #ff8a1f40; background: #ff8a1f0d; }
 .deviceList strong { color: #e8e3dc; font-size: 13px; font-weight: 600; }
 
+/* Aceite para novidades no WhatsApp. Cinza e discreto: é uma escolha opcional dentro do
+   formulário de dados, não um aviso — e desmarcada é o estado normal, não um problema. */
+.newsField { display: flex; align-items: flex-start; gap: 10px; margin-top: 2px; cursor: pointer; }
+.newsField input { flex: none; margin-top: 2px; width: 15px; height: 15px; accent-color: #ff8a1f; }
+.newsField input:disabled { cursor: not-allowed; opacity: .45; }
+.newsField span { display: grid; gap: 3px; color: #b1aaa2; font-size: 12.5px; line-height: 1.55; }
+.newsField small { color: #857e76; font-size: 11px; line-height: 1.5; }
+.newsField:has(input:disabled) { cursor: default; }
+
 @media (max-width: 760px) {
   /* A ação do cabeçalho desce para baixo do título em vez de apertar as duas. */
   .panelHeader { flex-wrap: wrap; }

@@ -309,6 +309,11 @@ function orange_identity(array $user): array
             ? orange_whatsapp_label($user['whatsapp'] === null ? null : (string) $user['whatsapp'])
             : null;
     }
+    // Aceite para receber novidades do site no WhatsApp. Separado do número de propósito:
+    // o número é pedido para pedidos e atendimento, e a tela promete só isso.
+    if (array_key_exists('whatsappNews', $user)) {
+        $identity['whatsappNews'] = (bool) $user['whatsappNews'];
+    }
     if (array_key_exists('emailVerified', $user)) {
         $identity['emailVerified'] = (bool) $user['emailVerified'];
     }
@@ -421,7 +426,7 @@ function orange_auth_user(bool $adminOnly = false): array
         orange_fail(401, 'Sessão inválida ou expirada.');
     }
     $statement = orange_db()->prepare(
-        'SELECT u.id, u.email, u.name, u.whatsapp, u.emailVerified, u.role, u.adminLevel, u.permissions,
+        'SELECT u.id, u.email, u.name, u.whatsapp, u.whatsappNews, u.emailVerified, u.role, u.adminLevel, u.permissions,
                 u.disabledAt, u.mfaEnabled, u.mustChangePassword, u.mfaRequired, u.lastLoginAt, u.createdAt, u.createdBy,
                 u.termsAcceptedAt, u.pendingEmail, u.deletionRequestedAt, u.deletionScheduledAt,
                 s.id AS sessionId, s.expiresAt, s.elevatedUntil, s.lastSeenAt

@@ -22,10 +22,11 @@ export default function PrivacyPage() {
         <h2>Dados utilizados</h2>
         <p>Ao criar uma conta, o sistema recebe seu e-mail e, se informado, seu nome. A senha é armazenada como um hash protegido, não em texto aberto. Se você usar o suporte, o sistema guarda o assunto e o conteúdo das mensagens da solicitação.</p>
         <p>Para autenticação e recuperação de acesso, o sistema mantém registros de sessão, desafios de autenticação multifator e tokens de redefinição. A configuração MFA pode armazenar um segredo criptografado e hashes dos códigos de recuperação.</p>
+        <p>O WhatsApp que você cadastra é usado para falar sobre <strong>seus pedidos e seus atendimentos</strong>, e só isso. Para receber também as <a href="/novidades">novidades do site</a> por lá existe uma caixa à parte em <a href="/central-de-operacoes">Minha conta</a>, que <strong>começa desligada</strong>: enquanto você não marcar, seu número não entra em nenhum aviso de novidade. Você pode desmarcar quando quiser, ou responder <strong>SAIR</strong> na conversa; apagar o número da conta também desliga o aceite. Quem já pediu para não receber nossos e-mails fica de fora dos avisos nos dois canais.</p>
       </section>
       <section>
         <h2>Como são usados</h2>
-        <p>Essas informações são usadas para criar e proteger contas, autenticar o acesso, permitir a recuperação de senha e responder solicitações de suporte. Os dados são processados pela infraestrutura técnica necessária para operar o site, o banco de dados e o envio de e-mails de recuperação, quando habilitado.</p>
+        <p>Essas informações são usadas para criar e proteger contas, autenticar o acesso, permitir a recuperação de senha, responder solicitações de suporte e avisar sobre mudanças importantes no site — nunca para vender sua informação a terceiros. Os dados são processados pela infraestrutura técnica necessária para operar o site, o banco de dados e o envio de e-mails de recuperação, quando habilitado.</p>
       </section>
       <section>
         <h2>Cookies e armazenamento no navegador</h2>

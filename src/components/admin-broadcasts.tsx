@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, CircleHelp, Monitor, Pause, Play, RefreshCw, Send, Smartphone, X } from "lucide-react";
+import { Check, CircleHelp, Copy, Monitor, Pause, Play, RefreshCw, Send, Smartphone, Sparkles, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { dataPorExtenso, mensagemWhatsapp, novidadesImportantes, rascunhoDeEmail, type Novidade } from "@/lib/novidades";
 
 type Category = "NEWS" | "PROMO" | "NOTICE" | "UPDATE";
 type Layout = "HIGHLIGHT" | "LETTER" | "OFFER";
@@ -19,6 +20,9 @@ interface Broadcast {
 }
 
 interface Listing { audience: number; unsubscribed: number; smtpReady: boolean; broadcasts: Broadcast[] }
+
+/** Quem aceitou receber novidade no WhatsApp (GET /api/admin/broadcasts/whatsapp-audience). */
+interface ContatoWhatsapp { name: string | null; whatsapp: string; whatsappLabel: string }
 
 const categories: { id: Category; label: string; hint: string }[] = [
   { id: "NEWS", label: "Novidade", hint: "Lançamentos e notícias" },
@@ -68,6 +72,12 @@ export function AdminBroadcasts() {
   const [error, setError] = useState("");
   const stopRef = useRef(false);
 
+  // Novidades do site: a entrada escolhida, e quem aceitou receber no WhatsApp. A lista
+  // só é buscada quando você abre uma novidade — é a única tela que precisa dela.
+  const [novidadeAberta, setNovidadeAberta] = useState<Novidade | null>(null);
+  const [contatos, setContatos] = useState<ContatoWhatsapp[] | null>(null);
+  const [contatosBusy, setContatosBusy] = useState(false);
+
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
   const load = useCallback(async () => {
@@ -97,6 +107,36 @@ export function AdminBroadcasts() {
     }, 550);
     return () => window.clearTimeout(timer);
   }, [draft]);
+
+  /** Joga a novidade no compositor de e-mail. Nada é enviado: é só o rascunho preenchido. */
+  function usarNoEmail(novidade: Novidade) {
+    setDraft(rascunhoDeEmail(novidade));
+    setNotice(`Rascunho preenchido com "${novidade.titulo}". Revise, mande um teste e só então envie.`);
+    setError("");
+  }
+
+  async function abrirWhatsapp(novidade: Novidade) {
+    setNovidadeAberta(novidade);
+    if (contatos !== null) return;
+    setContatosBusy(true);
+    try {
+      const response = await apiFetch("/api/admin/broadcasts/whatsapp-audience");
+      if (!response.ok) throw new Error(await errorMessage(response));
+      const payload = await response.json() as { audience: ContatoWhatsapp[] };
+      setContatos(payload.audience);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Não foi possível ver quem aceitou receber no WhatsApp.");
+    } finally { setContatosBusy(false); }
+  }
+
+  async function copiarTexto(texto: string) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setNotice("Mensagem copiada.");
+    } catch {
+      setError("O navegador não deixou copiar. Selecione o texto e copie à mão.");
+    }
+  }
 
   async function sendTest() {
     setBusy(true); setError(""); setNotice("");
@@ -180,6 +220,75 @@ export function AdminBroadcasts() {
       <div className="breakdown-track progress-track"><span style={{ width: `${progress}%` }} /></div>
       <p className="panel-foot">{sending.sent} de {sending.total} enviados{sending.failed ? ` · ${sending.failed} com falha` : ""} · não feche esta aba até terminar.</p>
     </section>}
+
+    {/* Novidades do site (src/lib/novidades.ts). Só as marcadas como importantes aparecem
+        aqui: a lista existe para evitar que todo ajuste de CSS vire um e-mail. */}
+    <section className="content-panel novidades-panel">
+      <div className="panel-heading">
+        <div><p className="panel-kicker">Novidades do site</p><h2>Avisar sobre uma mudança</h2></div>
+        <span className="quiet-count">{novidadesImportantes.length} IMPORTANTE{novidadesImportantes.length === 1 ? "" : "S"}</span>
+      </div>
+      <p className="form-footnote">
+        As mudanças marcadas como importantes em <code>src/lib/novidades.ts</code>. Ajuste de layout e
+        correção de texto não entram aqui de propósito: avisar a cada um deles ensina as pessoas a
+        ignorar os nossos avisos. Tudo fica público em <a href="/novidades">/novidades</a>.
+      </p>
+      <ul className="novidades-list">
+        {novidadesImportantes.map((novidade) => (
+          <li key={novidade.id}>
+            <div>
+              <strong>{novidade.titulo}</strong>
+              <small>{dataPorExtenso(novidade.data)} · {novidade.resumo}</small>
+            </div>
+            <div className="history-actions">
+              <button type="button" className="secondary-button compact-button" onClick={() => usarNoEmail(novidade)}>
+                <Sparkles size={15} /> Usar no e-mail
+              </button>
+              <button type="button" className="secondary-button compact-button" onClick={() => abrirWhatsapp(novidade)}>
+                <Smartphone size={15} /> WhatsApp
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    {novidadeAberta && <div className="modal-backdrop" role="presentation" onClick={() => setNovidadeAberta(null)}>
+      <div className="modal-dialog novidades-modal" role="dialog" aria-modal="true" aria-label="Mensagem para o WhatsApp" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-heading"><h2>WhatsApp: {novidadeAberta.titulo}</h2></div>
+        <div className="modal-copy">
+          <p>
+            A Orange não tem API do WhatsApp: o painel monta a mensagem e abre a conversa, e
+            quem envia é você, uma de cada vez. Aparecem aqui <strong>só quem marcou</strong> que
+            quer receber novidades por lá — ter o número não basta, porque o número foi pedido
+            para pedidos e atendimento.
+          </p>
+        </div>
+        <pre className="novidades-message">{mensagemWhatsapp(novidadeAberta)}</pre>
+        <div className="modal-actions">
+          <button type="button" className="secondary-button compact-button" onClick={() => copiarTexto(mensagemWhatsapp(novidadeAberta))}>
+            <Copy size={15} /> Copiar mensagem
+          </button>
+        </div>
+        {contatosBusy && <p className="form-footnote">Procurando quem aceitou…</p>}
+        {contatos !== null && (contatos.length === 0
+          ? <p className="form-footnote">Ninguém marcou essa opção ainda. Ela fica em Minha conta, desligada por padrão.</p>
+          : <ul className="novidades-list">
+            {contatos.map((contato) => (
+              <li key={contato.whatsapp}>
+                <div><strong>{contato.name ?? "Sem nome"}</strong><small>{contato.whatsappLabel}</small></div>
+                <a className="secondary-button compact-button" target="_blank" rel="noreferrer"
+                  href={`https://wa.me/${contato.whatsapp}?text=${encodeURIComponent(mensagemWhatsapp(novidadeAberta))}`}>
+                  <Send size={15} /> Abrir conversa
+                </a>
+              </li>
+            ))}
+          </ul>)}
+        <div className="modal-actions">
+          <button type="button" className="primary-button" onClick={() => setNovidadeAberta(null)}>Fechar</button>
+        </div>
+      </div>
+    </div>}
 
     <section className="broadcast-layout">
       <form className="content-panel broadcast-form" onSubmit={(event) => { event.preventDefault(); setConfirming(true); }}>

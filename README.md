@@ -192,6 +192,7 @@ Base: `https://api-app.bebaorange.com`
 | `POST` | `/api/auth/account/export` | Cópia dos dados da própria conta em JSON (pede senha + MFA) |
 | `POST` | `/api/auth/email/change` · `/change/confirm` · `/change/cancel` | Troca do e-mail de entrada. `confirm` é a única sem sessão: o link abre na caixa nova |
 | `GET` `POST` | `/api/auth/sessions` · `/sessions/revoke-others` | Aparelhos conectados e "sair dos outros" |
+| `GET` | `/api/admin/broadcasts/whatsapp-audience` | Quem aceitou receber novidades no WhatsApp (nome e número, para o painel montar o `wa.me`) |
 | `POST` | `/api/auth/mfa/setup` · `/enable` · `/disable` · `/verify-login` | MFA |
 | `GET` | `/api/auth/oauth/providers` · `/oauth/google` | Login com Google |
 | `GET` `POST` | `/api/support/tickets` | Chamados do cliente |
@@ -243,6 +244,16 @@ As três ficam em `src/account.php`, ao lado da exclusão, e **todas pedem a sen
 
 **Aparelhos conectados** lê `auth_sessions`, que agora guarda `userAgent`, `ip` e `lastSeenAt`. O `userAgent` é texto que o cliente manda: só sai pela API através de `orange_session_device`, que devolve rótulos de uma lista fixa ("Chrome no Android"), nunca o texto recebido. `lastSeenAt` só é gravado quando passa de 5 minutos, para não virar um `UPDATE` em toda requisição autenticada. O `tokenHash` nunca sai da API: ele equivale à senha da sessão.
 
+### Novidades do site (patch notes)
+
+As entradas ficam em `src/lib/novidades.ts`, como dado — nascem junto com o commit que descrevem. De lá saem os três usos, sem reescrever o texto: a página pública `/novidades`, o rascunho do e-mail em **Comunicados** (`rascunhoDeEmail`) e a mensagem do WhatsApp (`mensagemWhatsapp`).
+
+`importante: true` é a única coisa que decide se vale avisar alguém, e só as importantes aparecem no painel. **Ajuste de layout, correção de CSS e troca de texto não são importantes** — avisar a cada um treina as pessoas a ignorar nossos avisos. Importante é o que muda o que a pessoa pode fazer, o que guardamos sobre ela, ou como ela fala com a Orange.
+
+O e-mail reaproveita os Comunicados inteiros (fila, lotes, descadastro): o botão só preenche o rascunho na categoria `UPDATE`, e o envio continua passando por prévia, teste e confirmação.
+
+O WhatsApp **não tem API**: o painel monta o texto e o link `wa.me`, e uma pessoa abre cada conversa — o mesmo que o atendimento já faz em `support.php`. Quem aparece na lista é só quem marcou `users.whatsappNews`, que **começa desligado**. Ter o número não basta, e isso é deliberado: o número é pedido para falar de pedidos e atendimento, é o que a tela da conta promete, e usar a base inteira para novidade quebraria essa promessa. Apagar o número desliga o aceite junto, e quem pediu para sair da lista de e-mail fica de fora dos dois canais.
+
 ---
 
 ## 📦 Deploy
@@ -258,7 +269,7 @@ Os dois sites ficam na **Hostinger** (hospedagem compartilhada).
 > - O deploy **substitui o site inteiro**. Na API, leve junto a pasta `email/` com `poster-boas-vindas.jpg` e `gomo-acenando.png`.
 > - Migrations rodam **à mão**, no phpMyAdmin, **depois de um backup**. A API nunca altera o banco sozinha. Em alternativa, `tools/migrar.php <arquivo.sql> <tabela[.coluna],...>` roda uma migration de `migrations/` pelo cron do servidor (só CLI, bloqueada na web, resumo numa linha em `orange-api-logs/migrar.log`) — útil quando a migration só acrescenta coluna ou tabela com `IF NOT EXISTS`. O segundo argumento lista o que precisa existir depois, e o resumo sai como `INCOMPLETA` se faltar algum: sem ele a saída diria `OK` mesmo que o `ALTER` tivesse passado batido.
 > - Rode as migrations **no banco que está em `DB_NAME`** no `orange-config.php` do servidor. A conta tem outros bancos (inclusive o do backend antigo), e o que aparece ligado ao domínio no hPanel não é necessariamente o da API.
-> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai. Vale para `2026-12-08-14` (`users.termsAcceptedAt` e companhia) e para `2026-12-13-01` (`users.pendingEmail`, `email_change_tokens`, `auth_sessions.userAgent/ip/lastSeenAt`). Quando a migration só pode rodar a partir do servidor, publique antes uma cópia da API **atual** com `tools/migrar.php` dentro (`git archive <commit-publicado> backend-php`), rode a migration, e só então publique o código novo — assim não existe janela com o login quebrado.
+> - Publique a API **só depois** das migrations: o código novo lê as colunas novas em toda sessão e, sem elas, o login cai. Vale para `2026-12-08-14` (`users.termsAcceptedAt` e companhia) para `2026-12-13-01` (`users.pendingEmail`, `email_change_tokens`, `auth_sessions.userAgent/ip/lastSeenAt`) e para `2026-12-13-02` (`users.whatsappNews`). Quando a migration só pode rodar a partir do servidor, publique antes uma cópia da API **atual** com `tools/migrar.php` dentro (`git archive <commit-publicado> backend-php`), rode a migration, e só então publique o código novo — assim não existe janela com o login quebrado.
 > - Se a importação de um `.sql` parar no meio, cole o SQL na aba **SQL** em vez de importar o arquivo, e confira na API (as rotas públicas `/api/pickup-points` e `/api/coupons/validate` dão `DB42S02` enquanto falta tabela).
 
 <details>

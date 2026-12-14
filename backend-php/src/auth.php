@@ -602,7 +602,7 @@ function orange_elevate_session(array $user, array $body): never
 function orange_update_me(array $user, array $body): never
 {
     orange_auth_rate('profile-update', 20);
-    $allowed = ['name', 'whatsapp'];
+    $allowed = ['name', 'whatsapp', 'whatsappNews'];
     foreach (array_keys($body) as $key) {
         if (!in_array($key, $allowed, true)) {
             orange_fail(400, 'Campo que não pode ser alterado por aqui: ' . $key . '.');
@@ -629,9 +629,29 @@ function orange_update_me(array $user, array $body): never
         $sets[] = 'name = ?';
         $params[] = $name === '' ? null : $name;
     }
+    $numeroFinal = array_key_exists('whatsapp', $body)
+        ? orange_whatsapp_normalize($body['whatsapp'])
+        : ($user['whatsapp'] === null ? null : (string) $user['whatsapp']);
     if (array_key_exists('whatsapp', $body)) {
         $sets[] = 'whatsapp = ?';
-        $params[] = orange_whatsapp_normalize($body['whatsapp']);
+        $params[] = $numeroFinal;
+    }
+    if (array_key_exists('whatsappNews', $body)) {
+        if (!is_bool($body['whatsappNews'])) {
+            orange_fail(400, 'O aceite para novidades no WhatsApp precisa ser verdadeiro ou falso.');
+        }
+        // Aceite sem número não existe: seria consentimento para um canal que não dá para
+        // usar, e sobraria ligado se a pessoa cadastrasse um número depois, sem pedir.
+        if ($body['whatsappNews'] === true && $numeroFinal === null) {
+            orange_fail(400, 'Cadastre seu WhatsApp antes de aceitar receber novidades por lá.');
+        }
+        $sets[] = 'whatsappNews = ?';
+        $params[] = $body['whatsappNews'] ? 1 : 0;
+    }
+    // Apagar o número desliga o aceite junto: o canal deixou de existir.
+    if (array_key_exists('whatsapp', $body) && $numeroFinal === null && !array_key_exists('whatsappNews', $body)) {
+        $sets[] = 'whatsappNews = ?';
+        $params[] = 0;
     }
 
     $sets[] = 'updatedAt = ?';
