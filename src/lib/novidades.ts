@@ -28,6 +28,18 @@ export type Novidade = {
 /** Mais recente primeiro. Entrada nova vai no topo. */
 export const novidades: Novidade[] = [
   {
+    id: "2026-12-14-conta-mais-organizada",
+    data: "2026-12-14",
+    titulo: "Conta e atendimento mais organizados",
+    resumo: "A tela da conta virou três grupos, a fila de atendimento separa o que espera resposta, e as duas garrafas voltaram para a home.",
+    itens: [
+      "Minha conta agora tem três grupos: seus dados, entrada e segurança, e privacidade e dados. O passo que falta no topo leva direto ao painel que resolve ele.",
+      "No atendimento, seus chamados em aberto ficam sempre acima dos encerrados.",
+      "As duas garrafas, a PET de 300 ml e a de vidro de 500 ml, voltaram a encher na página inicial.",
+    ],
+    importante: false,
+  },
+  {
     id: "2026-12-13-conta-nas-suas-maos",
     data: "2026-12-13",
     titulo: "Sua conta, nas suas mãos",
