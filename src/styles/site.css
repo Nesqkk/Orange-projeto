@@ -538,6 +538,37 @@ p { text-wrap: pretty; }
 .light .garrafa-escolha label:has(:checked) { color: #fff; }
 .light .garrafa-dica, .light .garrafa-repetir { color: #6d6a61; }
 
+/* As duas garrafas enchendo lado a lado (GarrafaEnchendo / GarrafasEnchendo).
+   Vem do garrafa-enchendo.css do pacote v2, com duas diferenças: as alturas usam svh com
+   clamp (como o resto do site) e existe a versão de tema claro, que o pacote não trazia —
+   sem ela o nome da garrafa sumia no fundo branco. */
+.garrafas-section { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.garrafas-section h2 { margin: 0; }
+.garrafas-intro { max-width: 60ch; margin: 0 0 10px; color: #A39C94; line-height: 1.7; }
+.light .garrafas-intro { color: #6d6a61; }
+.garrafas-duas { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(16px, 3vw, 48px); width: 100%; max-width: 1400px; margin-inline: auto; }
+.garrafa-cartao { position: relative; display: grid; justify-items: center; gap: .75rem; margin: 0; padding-bottom: 1rem; border-radius: 24px; background: radial-gradient(ellipse 45% 40% at 50% 42%, #17130F, rgba(23, 19, 15, 0) 100%); }
+.garrafa-cartao canvas { display: block; width: 100%; height: clamp(380px, 62svh, 760px); touch-action: pan-y pinch-zoom; outline: none; }
+.garrafa-cartao:has(> canvas:focus-visible) { outline: 2px solid #FF8A1F; outline-offset: -2px; }
+.garrafa-nome { color: #FFF4E6; font-weight: 600; font-size: 1.1rem; }
+.garrafa-nome small { display: block; margin-top: .2rem; color: #A39C94; font-weight: 400; font-size: .85rem; text-align: center; }
+.garrafa-de-novo { min-height: 44px; padding: 0 1.2rem; border: 1px solid rgba(255, 244, 230, .15); border-radius: 999px; background: transparent; color: #A39C94; font: inherit; font-size: .9rem; cursor: pointer; transition: color .2s, border-color .2s; }
+.garrafa-de-novo:hover { color: #FFF4E6; border-color: rgba(255, 244, 230, .35); }
+.garrafa-de-novo:focus-visible { outline: 2px solid #FF8A1F; outline-offset: 2px; }
+.light .garrafa-cartao { background: radial-gradient(ellipse 45% 40% at 50% 42%, rgba(20, 18, 13, .06), rgba(20, 18, 13, 0) 100%); }
+.light .garrafa-nome { color: #171510; }
+.light .garrafa-nome small, .light .garrafa-de-novo { color: #6d6a61; }
+.light .garrafa-de-novo { border-color: rgba(20, 18, 13, .16); }
+.light .garrafa-de-novo:hover { color: #171510; border-color: rgba(20, 18, 13, .32); }
+@media (prefers-reduced-motion: reduce) { .garrafa-de-novo { transition: none; } }
+/* Uma embaixo da outra no celular e no tablet em pé: lado a lado cada garrafa ficaria fina demais. */
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  .garrafas-duas { grid-template-columns: 1fr; }
+  .garrafa-cartao canvas { height: clamp(340px, 58svh, 620px); }
+}
+@media (max-height: 520px) and (orientation: landscape) { .garrafa-cartao canvas { height: calc(100svh - 90px); min-height: 240px; } }
+@media (min-width: 1800px) { .garrafas-duas { max-width: 82vw; } .garrafa-cartao canvas { height: min(70svh, 1100px); } }
+
 .bottle-cap {
   width: 56px;
   height: 25px;

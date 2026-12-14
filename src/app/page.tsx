@@ -21,6 +21,8 @@ const GarrafaHero = dynamic(() => import("@/components/orange/GarrafaHero"), { s
 // Garrafa PET se montando no card 02 (WebGL, só no navegador).
 const GarrafaMontagem = dynamic(() => import("@/components/orange/GarrafaMontagem"), { ssr: false });
 const LinhaShowcase = dynamic(() => import("@/components/orange/LinhaShowcase"), { ssr: false });
+// As duas garrafas enchendo (pacote orange-garrafa-3d v2). Named export, por isso o .then.
+const GarrafasEnchendo = dynamic(() => import("@/components/orange/GarrafaEnchendo").then((m) => m.GarrafasEnchendo), { ssr: false });
 
 // O catálogo vive em src/lib/planos.ts: a home e a tela de cadastro leem o mesmo dado,
 // então o nome e o preço do plano escolhido não se perdem no caminho até criar a conta.
@@ -326,6 +328,16 @@ export default function Home() {
           <div className="orange-glow" aria-hidden="true" />
           <GarrafaHero fallback={<GarrafaCss />} />
         </div>
+      </section>
+
+      {/* As duas garrafas, PET e vidro, enchendo quando a seção aparece. Fica logo depois do
+          hero porque é o produto em si: o hero mostra a garrafa, esta seção mostra as duas
+          que existem, com o tamanho de cada uma. */}
+      <section className="garrafas-section section-shell" id="garrafas">
+        <div className="section-kicker" data-reveal>AS DUAS GARRAFAS</div>
+        <h2 data-reveal>Escolha o seu <span>formato.</span></h2>
+        <p className="garrafas-intro" data-reveal>A PET de 300 ml para levar no bolso da mochila, e a de vidro de 500 ml para quem bebe devagar. As duas voltam para a gente, e devolver é a parte fácil.</p>
+        <GarrafasEnchendo />
       </section>
 
       {/* Linha Orange: copo e garrafa térmicos em 3D, como página de produto. */}

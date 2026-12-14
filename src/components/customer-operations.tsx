@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, Bot, ChevronRight, Gift, LifeBuoy, MessageCircle, Package, Plus, UserRound, UsersRound } from "lucide-react";
@@ -74,6 +74,14 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
 
   const selected = tickets.find((ticket) => ticket.id === selectedId) ?? null;
   const unreadTotal = tickets.reduce((sum, ticket) => sum + ticket.unread, 0);
+  // A lista misturava chamado vivo com chamado encerrado, na mesma ordem de atualização:
+  // quem tinha histórico precisava caçar o que ainda espera resposta. Agora são dois grupos,
+  // e o que está em aberto fica sempre em cima.
+  const gruposDeChamados = [
+    { titulo: "Em aberto", itens: tickets.filter((ticket) => ticket.status !== "CLOSED") },
+    { titulo: "Encerrados", itens: tickets.filter((ticket) => ticket.status === "CLOSED") },
+  ];
+  const abertos = gruposDeChamados[0].itens.length;
   // Num celular na lista, a conversa não está na tela: a API precisa seguir avisando por e-mail.
   const conversaNaTela = aba === "atendimento" && !showComposer && (!estreita || conversaAberta);
   const signalTyping = useTypingSignal(selected && selected.status !== "CLOSED" ? selected.id : null);
@@ -277,21 +285,28 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
               <div className={styles.panelHeader}>
                 <div>
                   <h2>Minhas solicitações</h2>
-                  <p>{tickets.length} {tickets.length === 1 ? "chamado" : "chamados"}{unreadTotal ? ` · ${unreadTotal} ${unreadTotal === 1 ? "nova" : "novas"}` : ""}</p>
+                  <p>
+                    {abertos > 0 ? `${abertos} em aberto` : "nenhum em aberto"}
+                    {tickets.length !== abertos ? ` · ${tickets.length} no total` : ""}
+                    {unreadTotal ? ` · ${unreadTotal} ${unreadTotal === 1 ? "nova" : "novas"}` : ""}
+                  </p>
                 </div>
                 <button className={styles.primaryButton} type="button" onClick={abrirComposer}>
                   <Plus size={15} aria-hidden="true" /> Nova
                 </button>
               </div>
               {loading ? <div className={styles.empty}><span>Carregando solicitações…</span></div> : tickets.length ? <div className={styles.ticketList}>
-                {tickets.map((ticket) => <button key={ticket.id} type="button" className={`${styles.ticketItem} ${ticket.id === selectedId && !showComposer ? styles.ticketSelected : ""}`} onClick={() => abrirChamado(ticket.id)}>
-                  <span className={styles.ticketTitle}><strong>{ticket.subject}</strong><small>{ticket.protocol ? `${ticket.protocol} · ` : ""}atualizado {formatTime(ticket.updatedAt)}{ticket.contactPreference === "WHATSAPP" ? " · WhatsApp" : ""}</small></span>
-                  <span className={styles.ticketSide}>
-                    {ticket.unread > 0 && <span className={styles.unreadBadge} aria-label={`${ticket.unread} ${ticket.unread === 1 ? "mensagem nova" : "mensagens novas"}`}>{ticket.unread > 9 ? "9+" : ticket.unread}</span>}
-                    <span className={styles.status} data-status={ticket.status}>{statusLabels[ticket.status]}</span>
-                    <ChevronRight className={styles.ticketChevron} size={16} aria-hidden="true" />
-                  </span>
-                </button>)}
+                {gruposDeChamados.map((grupo) => grupo.itens.length === 0 ? null : <Fragment key={grupo.titulo}>
+                  <p className={styles.ticketGroup}>{grupo.titulo}<span>{grupo.itens.length}</span></p>
+                  {grupo.itens.map((ticket) => <button key={ticket.id} type="button" className={`${styles.ticketItem} ${ticket.id === selectedId && !showComposer ? styles.ticketSelected : ""}`} onClick={() => abrirChamado(ticket.id)}>
+                    <span className={styles.ticketTitle}><strong>{ticket.subject}</strong><small>{ticket.protocol ? `${ticket.protocol} · ` : ""}atualizado {formatTime(ticket.updatedAt)}{ticket.contactPreference === "WHATSAPP" ? " · WhatsApp" : ""}</small></span>
+                    <span className={styles.ticketSide}>
+                      {ticket.unread > 0 && <span className={styles.unreadBadge} aria-label={`${ticket.unread} ${ticket.unread === 1 ? "mensagem nova" : "mensagens novas"}`}>{ticket.unread > 9 ? "9+" : ticket.unread}</span>}
+                      <span className={styles.status} data-status={ticket.status}>{statusLabels[ticket.status]}</span>
+                      <ChevronRight className={styles.ticketChevron} size={16} aria-hidden="true" />
+                    </span>
+                  </button>)}
+                </Fragment>)}
               </div> : <div className={styles.empty}>
                 <strong>Nenhuma solicitação ainda</strong>
                 <span>Quando precisar de ajuda, abra um chamado para falar com a equipe Orange.</span>
@@ -352,7 +367,10 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
             </div>
           </section>
 
-          <section className={styles.aboutOrange} aria-labelledby="about-orange-title">
+          {/* Apresentação da marca: fica só enquanto não há chamado nenhum. Depois disso esta
+              aba é sobre a conversa com a equipe, e meia tela de institucional embaixo dela
+              só empurra a resposta para longe. O mesmo conteúdo continua na home. */}
+          {tickets.length === 0 && <section className={styles.aboutOrange} aria-labelledby="about-orange-title">
             <div className={styles.aboutIntro}>
               <h2 id="about-orange-title">Prazer,<br />Orange.<em>Suco de laranja de Brasília.</em></h2>
               <div className={styles.orangeMascot} aria-hidden="true">
@@ -383,7 +401,7 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
                 </div>
               </article>
             </div>
-          </section>
+          </section>}
         </div>}
 
         {aba === "pedidos" && <div id="painel-pedidos" role="tabpanel" aria-labelledby="aba-pedidos" className={styles.tabPanel}>

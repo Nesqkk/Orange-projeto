@@ -343,9 +343,9 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
   // Passos que deixam a conta completa. O e-mail entra só quando a API diz que falta
   // confirmar (quem entrou com o Google já chega confirmado).
   const passos = [
-    { label: "E-mail confirmado", pronto: identity.emailVerified !== false },
-    { label: "WhatsApp cadastrado", pronto: telefoneDigitos(identity.whatsapp) !== "" },
-    { label: "Duas etapas ativas", pronto: mfaEnabled },
+    { label: "E-mail confirmado", pronto: identity.emailVerified !== false, alvo: "#conta-email" },
+    { label: "WhatsApp cadastrado", pronto: telefoneDigitos(identity.whatsapp) !== "", alvo: "#conta-dados" },
+    { label: "Duas etapas ativas", pronto: mfaEnabled, alvo: "#conta-mfa" },
   ];
   const prontos = passos.filter((passo) => passo.pronto).length;
 
@@ -360,7 +360,9 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
           {passos.map((passo) => (
             <li key={passo.label} data-pronto={passo.pronto ? "sim" : "nao"}>
               {passo.pronto ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
-              <span>{passo.label}</span>
+              {/* O passo que falta leva direto ao painel que resolve ele: a tela é comprida,
+                  e saber o que falta sem saber onde mexer não ajuda ninguém. */}
+              {passo.pronto ? <span>{passo.label}</span> : <a href={passo.alvo}>{passo.label}</a>}
               <span className={styles.srOnly}>{passo.pronto ? " (pronto)" : " (falta fazer)"}</span>
             </li>
           ))}
@@ -405,336 +407,362 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
         </button>
       </div>}
 
-      <section className={styles.panel} aria-labelledby="conta-dados">
-        <div className={styles.panelHeader}>
-          <div className={styles.sectionTitle}>
-            <UserRound size={17} aria-hidden="true" />
-            <div><h2 id="conta-dados">Seus dados</h2><p>É assim que a equipe Orange te chama e te encontra.</p></div>
-          </div>
+      {/* A tela cresceu para nove blocos, e empilhados eles viram um rolar sem fim. Agora
+          são três grupos com título — dados, entrada e segurança, privacidade — e cada um
+          responde uma pergunta diferente de quem chega aqui. */}
+      <section className={styles.accountGroup} aria-labelledby="grupo-dados">
+        <div className={styles.groupHead}>
+          <h2 id="grupo-dados">Seus dados</h2>
+          <p>Como a gente te chama e por onde te avisa.</p>
         </div>
-        <div className={styles.detail}>
-          <form className={styles.accountForm} onSubmit={salvarPerfil}>
-            <div className={styles.fieldRow}>
-              <div className={styles.field}>
-                <label className={styles.formLabel} htmlFor="conta-nome">Nome</label>
-                <input className={styles.formInput} id="conta-nome" name="name" type="text" autoComplete="name"
-                  minLength={2} maxLength={120} placeholder="Seu nome"
-                  value={nome} onChange={(event) => { setNome(event.target.value); setPerfilAviso(""); setPerfilErro(""); }} />
-              </div>
-              <div className={styles.field}>
-                <label className={styles.formLabel} htmlFor="conta-whatsapp">WhatsApp</label>
-                <input className={styles.formInput} id="conta-whatsapp" type="tel" inputMode="tel" autoComplete="tel-national"
-                  placeholder="(61) 99999-9999"
-                  value={telefone} onChange={(event) => { setTelefone(mascararTelefone(event.target.value)); setPerfilAviso(""); setPerfilErro(""); }} />
-                <small className={styles.ticketDate}>Usamos para falar sobre seus pedidos e atendimentos. Deixe em branco para apagar.</small>
-              </div>
-            </div>
-            {/* Aceite separado do número de propósito: o número é pedido para pedidos e
-                atendimento, e é só isso que a linha acima promete. Novidade é outra coisa,
-                então é outra escolha — desligada até a pessoa ligar. */}
-            <label className={styles.newsField}>
-              <input type="checkbox" checked={novidadesWhats} disabled={telefoneLimpo === ""}
-                onChange={(event) => { setNovidadesWhats(event.target.checked); setPerfilAviso(""); setPerfilErro(""); }} />
-              <span>
-                Quero receber as novidades do site no WhatsApp.
-                <small>
-                  {telefoneLimpo === ""
-                    ? "Cadastre um WhatsApp acima para poder escolher isto."
-                    : "Só as mudanças importantes, nunca promoção. Você pode desmarcar quando quiser, ou responder SAIR na conversa."}
-                </small>
-              </span>
-            </label>
-            <div className={styles.formFoot}>
-              <span className={styles.ticketDate}>E-mail da conta: <strong>{identity.email}</strong>{identity.createdAt ? ` · cliente desde ${formatarData(identity.createdAt)}` : ""}</span>
-              <button className={styles.primaryButton} type="submit" disabled={perfilBusy || !perfilMudou}>
-                {perfilBusy ? "Salvando…" : "Salvar alterações"}
-              </button>
-            </div>
-            {perfilErro && <p className={styles.error} role="alert">{perfilErro}</p>}
-            {perfilAviso && <p className={styles.notice} role="status">{perfilAviso}</p>}
-          </form>
-        </div>
-      </section>
 
-      <div className={styles.accountGrid}>
-        <section className={styles.panel} aria-labelledby="conta-senha">
+        <section className={styles.panel} aria-labelledby="conta-dados">
           <div className={styles.panelHeader}>
             <div className={styles.sectionTitle}>
-              <KeyRound size={17} aria-hidden="true" />
-              <div><h2 id="conta-senha">Trocar a senha</h2><p>Ao salvar, os outros aparelhos conectados saem da conta.</p></div>
+              <UserRound size={17} aria-hidden="true" />
+              <div><h3 id="conta-dados">Seus dados</h3><p>É assim que a equipe Orange te chama e te encontra.</p></div>
             </div>
           </div>
           <div className={styles.detail}>
-            <form className={styles.accountForm} onSubmit={trocarSenha}>
-              <label className={styles.formLabel} htmlFor="senha-atual">Senha atual</label>
-              <input className={styles.formInput} id="senha-atual" type={senhaVisivel ? "text" : "password"} autoComplete="current-password"
-                required value={senhaAtual} onChange={(event) => { setSenhaAtual(event.target.value); setSenhaErro(""); }} />
-              <label className={styles.formLabel} htmlFor="senha-nova">Nova senha</label>
-              <input className={styles.formInput} id="senha-nova" type={senhaVisivel ? "text" : "password"} autoComplete="new-password"
-                minLength={12} maxLength={128} required placeholder="Mínimo de 12 caracteres"
-                value={senhaNova} onChange={(event) => { setSenhaNova(event.target.value); setSenhaErro(""); }} />
-              <label className={styles.formLabel} htmlFor="senha-confirma">Repita a nova senha</label>
-              <input className={styles.formInput} id="senha-confirma" type={senhaVisivel ? "text" : "password"} autoComplete="new-password"
-                minLength={12} maxLength={128} required
-                value={senhaConfirma} onChange={(event) => { setSenhaConfirma(event.target.value); setSenhaErro(""); }} />
+            <form className={styles.accountForm} onSubmit={salvarPerfil}>
+              <div className={styles.fieldRow}>
+                <div className={styles.field}>
+                  <label className={styles.formLabel} htmlFor="conta-nome">Nome</label>
+                  <input className={styles.formInput} id="conta-nome" name="name" type="text" autoComplete="name"
+                    minLength={2} maxLength={120} placeholder="Seu nome"
+                    value={nome} onChange={(event) => { setNome(event.target.value); setPerfilAviso(""); setPerfilErro(""); }} />
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.formLabel} htmlFor="conta-whatsapp">WhatsApp</label>
+                  <input className={styles.formInput} id="conta-whatsapp" type="tel" inputMode="tel" autoComplete="tel-national"
+                    placeholder="(61) 99999-9999"
+                    value={telefone} onChange={(event) => { setTelefone(mascararTelefone(event.target.value)); setPerfilAviso(""); setPerfilErro(""); }} />
+                  <small className={styles.ticketDate}>Usamos para falar sobre seus pedidos e atendimentos. Deixe em branco para apagar.</small>
+                </div>
+              </div>
+              {/* Aceite separado do número de propósito: o número é pedido para pedidos e
+                  atendimento, e é só isso que a linha acima promete. Novidade é outra coisa,
+                  então é outra escolha — desligada até a pessoa ligar. */}
+              <label className={styles.newsField}>
+                <input type="checkbox" checked={novidadesWhats} disabled={telefoneLimpo === ""}
+                  onChange={(event) => { setNovidadesWhats(event.target.checked); setPerfilAviso(""); setPerfilErro(""); }} />
+                <span>
+                  Quero receber as novidades do site no WhatsApp.
+                  <small>
+                    {telefoneLimpo === ""
+                      ? "Cadastre um WhatsApp acima para poder escolher isto."
+                      : "Só as mudanças importantes, nunca promoção. Você pode desmarcar quando quiser, ou responder SAIR na conversa."}
+                  </small>
+                </span>
+              </label>
               <div className={styles.formFoot}>
-                <button type="button" className={styles.textButton} aria-pressed={senhaVisivel} onClick={() => setSenhaVisivel((valor) => !valor)}>
-                  {senhaVisivel ? "Ocultar senhas" : "Mostrar senhas"}
-                </button>
-                <button className={styles.primaryButton} type="submit"
-                  disabled={senhaBusy || novaSenhaTamanho < 12 || senhaAtual === ""}>
-                  {senhaBusy ? "Salvando…" : "Salvar nova senha"}
+                <span className={styles.ticketDate}>E-mail da conta: <strong>{identity.email}</strong>{identity.createdAt ? ` · cliente desde ${formatarData(identity.createdAt)}` : ""}</span>
+                <button className={styles.primaryButton} type="submit" disabled={perfilBusy || !perfilMudou}>
+                  {perfilBusy ? "Salvando…" : "Salvar alterações"}
                 </button>
               </div>
-              {senhaNova !== "" && novaSenhaTamanho < 12 && <p className={styles.ticketDate}>{novaSenhaTamanho}/12 caracteres mínimos.</p>}
-              {senhaErro && <p className={styles.error} role="alert">{senhaErro}</p>}
-              {senhaAviso && <p className={styles.notice} role="status">{senhaAviso}</p>}
+              {perfilErro && <p className={styles.error} role="alert">{perfilErro}</p>}
+              {perfilAviso && <p className={styles.notice} role="status">{perfilAviso}</p>}
             </form>
           </div>
         </section>
 
-        <section className={styles.panel} aria-labelledby="conta-mfa">
-          <div className={styles.panelHeader}>
-            <div className={styles.sectionTitle}>
-              {mfaEnabled ? <BadgeCheck size={17} aria-hidden="true" /> : <ShieldCheck size={17} aria-hidden="true" />}
-              <div>
-                <h2 id="conta-mfa">Duas etapas (MFA)</h2>
-                <p>Uma confirmação extra do app autenticador ao entrar.</p>
-              </div>
-            </div>
-            <span className={styles.status} data-status={mfaEnabled ? "RESOLVED" : "OPEN"}>{mfaEnabled ? "Ativo" : "Opcional"}</span>
-          </div>
-          <div className={styles.detail}>
-            {mfaSetup && <>
-              <p className={styles.ticketDate}>Cadastre esta chave no seu app autenticador:</p>
-              <div className={styles.secretBox}>{mfaSetup.secret}</div>
-              <p><a href={mfaSetup.otpauthUrl} className={styles.notice}>Abrir no app autenticador</a></p>
-              <form className={styles.securityActions} onSubmit={confirmarMfa}>
-                <input className={styles.formInput} aria-label="Código do app autenticador" inputMode="numeric" autoComplete="one-time-code"
-                  placeholder="Código de 6 dígitos" value={mfaCode} onChange={(event) => setMfaCode(event.target.value)}
-                  minLength={6} maxLength={6} required />
-                <button className={styles.primaryButton} type="submit" disabled={mfaBusy}>{mfaBusy ? "Verificando…" : "Ativar"}</button>
-                <button type="button" className={styles.textButton} onClick={() => { setMfaSetup(null); setMfaCode(""); }}>Cancelar</button>
-              </form>
-            </>}
-            {!mfaSetup && (mfaEnabled
-              ? <form className={styles.securityActions} onSubmit={desativarMfa}>
-                <input className={styles.formInput} aria-label="Código para desativar o MFA" placeholder="Código atual ou de recuperação"
-                  value={mfaCode} onChange={(event) => setMfaCode(event.target.value)} minLength={6} maxLength={32} required />
-                <button className={styles.secondaryButton} type="submit" disabled={mfaBusy}>{mfaBusy ? "Aguarde…" : "Desativar"}</button>
-              </form>
-              : <div className={styles.securityActions}>
-                <button className={styles.secondaryButton} type="button" onClick={iniciarMfa} disabled={mfaBusy}>
-                  {mfaBusy ? "Preparando…" : "Configurar MFA"}
-                </button>
-              </div>)}
-            {backupCodes.length > 0 && <>
-              <p className={styles.ticketDate}>Salve agora. Cada código serve uma vez e não aparece de novo.</p>
-              <div className={styles.backupCodes}>{backupCodes.map((code) => <code key={code}>{code}</code>)}</div>
-            </>}
-            {mfaErro && <p className={styles.error} role="alert">{mfaErro}</p>}
-            {mfaAviso && <p className={styles.notice} role="status">{mfaAviso}</p>}
-          </div>
-        </section>
-      </div>
+      </section>
 
-      {/* E-mail de entrada. Fica fora de "Seus dados" porque não é um campo que salva:
-          é um pedido que só se completa no endereço novo. */}
-      <section className={styles.panel} aria-labelledby="conta-email">
-        <div className={styles.panelHeader}>
-          <div className={styles.sectionTitle}>
-            <AtSign size={17} aria-hidden="true" />
-            <div><h2 id="conta-email">E-mail de entrada</h2><p>É com ele que você entra na conta e recebe os avisos.</p></div>
-          </div>
+      <section className={styles.accountGroup} aria-labelledby="grupo-acesso">
+        <div className={styles.groupHead}>
+          <h2 id="grupo-acesso">Entrada e segurança</h2>
+          <p>Por onde você entra, o que protege a conta e onde ela está aberta.</p>
         </div>
-        <div className={styles.detail}>
-          <p className={styles.ticketDate}>Hoje: <strong>{identity.email}</strong></p>
-          {emailPendente
-            ? <div className={styles.pendingEmail}>
-              <p>
-                Esperando confirmação de <strong>{emailPendente}</strong>. Abra o link que enviamos para esse
-                endereço. Até lá, sua conta continua inteira no e-mail de sempre.
-              </p>
-              <div className={styles.securityActions}>
-                <button type="button" className={styles.secondaryButton} disabled={emailBusy} onClick={cancelarTrocaDeEmail}>
-                  {emailBusy ? "Cancelando…" : "Cancelar a troca"}
-                </button>
+
+        <div className={styles.accountGrid}>
+          <section className={styles.panel} aria-labelledby="conta-senha">
+            <div className={styles.panelHeader}>
+              <div className={styles.sectionTitle}>
+                <KeyRound size={17} aria-hidden="true" />
+                <div><h3 id="conta-senha">Trocar a senha</h3><p>Ao salvar, os outros aparelhos conectados saem da conta.</p></div>
               </div>
             </div>
-            : !emailAberto
-              ? <div className={styles.securityActions}>
-                <button type="button" className={styles.secondaryButton} onClick={() => { setEmailAberto(true); setEmailErro(""); setEmailAviso(""); }}>
-                  Trocar meu e-mail
-                </button>
-              </div>
-              : <form className={styles.accountForm} onSubmit={pedirTrocaDeEmail}>
-                <label className={styles.formLabel} htmlFor="conta-email-novo">Novo e-mail</label>
-                <input className={styles.formInput} id="conta-email-novo" type="email" autoComplete="email"
-                  inputMode="email" required maxLength={254} placeholder="voce@exemplo.com"
-                  value={emailNovo} onChange={(event) => { setEmailNovo(event.target.value); setEmailErro(""); }} />
-                <label className={styles.formLabel} htmlFor="conta-email-senha">Sua senha</label>
-                <input className={styles.formInput} id="conta-email-senha" type="password" autoComplete="current-password"
-                  required value={emailSenha} onChange={(event) => { setEmailSenha(event.target.value); setEmailErro(""); }} />
-                {mfaEnabled && <>
-                  <label className={styles.formLabel} htmlFor="conta-email-codigo">Código do app autenticador</label>
-                  <input className={styles.formInput} id="conta-email-codigo" inputMode="numeric" autoComplete="one-time-code"
-                    placeholder="6 dígitos" minLength={6} maxLength={32} required
-                    value={emailCodigo} onChange={(event) => { setEmailCodigo(event.target.value); setEmailErro(""); }} />
-                </>}
-                <small className={styles.ticketDate}>
-                  Mandamos um link para o endereço novo e um aviso para o atual. Quando você confirmar,
-                  todos os aparelhos saem da conta e você entra de novo com a mesma senha.
-                </small>
+            <div className={styles.detail}>
+              <form className={styles.accountForm} onSubmit={trocarSenha}>
+                <label className={styles.formLabel} htmlFor="senha-atual">Senha atual</label>
+                <input className={styles.formInput} id="senha-atual" type={senhaVisivel ? "text" : "password"} autoComplete="current-password"
+                  required value={senhaAtual} onChange={(event) => { setSenhaAtual(event.target.value); setSenhaErro(""); }} />
+                <label className={styles.formLabel} htmlFor="senha-nova">Nova senha</label>
+                <input className={styles.formInput} id="senha-nova" type={senhaVisivel ? "text" : "password"} autoComplete="new-password"
+                  minLength={12} maxLength={128} required placeholder="Mínimo de 12 caracteres"
+                  value={senhaNova} onChange={(event) => { setSenhaNova(event.target.value); setSenhaErro(""); }} />
+                <label className={styles.formLabel} htmlFor="senha-confirma">Repita a nova senha</label>
+                <input className={styles.formInput} id="senha-confirma" type={senhaVisivel ? "text" : "password"} autoComplete="new-password"
+                  minLength={12} maxLength={128} required
+                  value={senhaConfirma} onChange={(event) => { setSenhaConfirma(event.target.value); setSenhaErro(""); }} />
                 <div className={styles.formFoot}>
-                  <button type="button" className={styles.textButton} onClick={() => {
-                    setEmailAberto(false); setEmailNovo(""); setEmailSenha(""); setEmailCodigo(""); setEmailErro("");
-                  }}>Deixar como está</button>
-                  <button className={styles.primaryButton} type="submit" disabled={emailBusy || emailNovo.trim() === "" || emailSenha === ""}>
-                    {emailBusy ? "Enviando…" : "Enviar link de confirmação"}
+                  <button type="button" className={styles.textButton} aria-pressed={senhaVisivel} onClick={() => setSenhaVisivel((valor) => !valor)}>
+                    {senhaVisivel ? "Ocultar senhas" : "Mostrar senhas"}
+                  </button>
+                  <button className={styles.primaryButton} type="submit"
+                    disabled={senhaBusy || novaSenhaTamanho < 12 || senhaAtual === ""}>
+                    {senhaBusy ? "Salvando…" : "Salvar nova senha"}
                   </button>
                 </div>
-              </form>}
-          {emailErro && <p className={styles.error} role="alert">{emailErro}</p>}
-          {emailAviso && <p className={styles.notice} role="status">{emailAviso}</p>}
-        </div>
-      </section>
-
-      {/* Aparelhos conectados. A sessão dura 12 horas, então a lista é curta de propósito —
-          serve para a pergunta "esqueci a conta aberta em algum lugar?". */}
-      <section className={styles.panel} aria-labelledby="conta-aparelhos">
-        <div className={styles.panelHeader}>
-          <div className={styles.sectionTitle}>
-            <MonitorSmartphone size={17} aria-hidden="true" />
-            <div><h2 id="conta-aparelhos">Aparelhos conectados</h2><p>Onde sua conta está aberta agora.</p></div>
-          </div>
-        </div>
-        <div className={styles.detail}>
-          {sessoes === null
-            ? <div className={styles.securityActions}>
-              <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={carregarSessoes}>
-                {sessoesBusy ? "Procurando…" : "Ver aparelhos conectados"}
-              </button>
+                {senhaNova !== "" && novaSenhaTamanho < 12 && <p className={styles.ticketDate}>{novaSenhaTamanho}/12 caracteres mínimos.</p>}
+                {senhaErro && <p className={styles.error} role="alert">{senhaErro}</p>}
+                {senhaAviso && <p className={styles.notice} role="status">{senhaAviso}</p>}
+              </form>
             </div>
-            : <>
-              <ul className={styles.deviceList}>
-                {sessoes.map((sessao) => (
-                  <li key={`${sessao.aparelho}-${sessao.entrouEm ?? ""}`} data-atual={sessao.atual ? "sim" : "nao"}>
-                    <strong>{sessao.aparelho}{sessao.atual ? " · este aqui" : ""}</strong>
-                    <small className={styles.ticketDate}>
-                      {sessao.entrouEm ? `Entrou em ${formatarData(sessao.entrouEm)}` : "Entrada sem registro"}
-                      {sessao.ip ? ` · ${sessao.ip}` : ""}
-                    </small>
-                  </li>
-                ))}
-              </ul>
-              <div className={styles.securityActions}>
-                <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={carregarSessoes}>
-                  {sessoesBusy ? "Atualizando…" : "Atualizar"}
-                </button>
-                {sessoes.length > 1 && <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={sairDosOutros}>
-                  Sair dos outros aparelhos
-                </button>}
+          </section>
+
+          <section className={styles.panel} aria-labelledby="conta-mfa">
+            <div className={styles.panelHeader}>
+              <div className={styles.sectionTitle}>
+                {mfaEnabled ? <BadgeCheck size={17} aria-hidden="true" /> : <ShieldCheck size={17} aria-hidden="true" />}
+                <div>
+                  <h3 id="conta-mfa">Duas etapas (MFA)</h3>
+                  <p>Uma confirmação extra do app autenticador ao entrar.</p>
+                </div>
               </div>
-            </>}
-          {sessoesErro && <p className={styles.error} role="alert">{sessoesErro}</p>}
-          {sessoesAviso && <p className={styles.notice} role="status">{sessoesAviso}</p>}
+              <span className={styles.status} data-status={mfaEnabled ? "RESOLVED" : "OPEN"}>{mfaEnabled ? "Ativo" : "Opcional"}</span>
+            </div>
+            <div className={styles.detail}>
+              {mfaSetup && <>
+                <p className={styles.ticketDate}>Cadastre esta chave no seu app autenticador:</p>
+                <div className={styles.secretBox}>{mfaSetup.secret}</div>
+                <p><a href={mfaSetup.otpauthUrl} className={styles.notice}>Abrir no app autenticador</a></p>
+                <form className={styles.securityActions} onSubmit={confirmarMfa}>
+                  <input className={styles.formInput} aria-label="Código do app autenticador" inputMode="numeric" autoComplete="one-time-code"
+                    placeholder="Código de 6 dígitos" value={mfaCode} onChange={(event) => setMfaCode(event.target.value)}
+                    minLength={6} maxLength={6} required />
+                  <button className={styles.primaryButton} type="submit" disabled={mfaBusy}>{mfaBusy ? "Verificando…" : "Ativar"}</button>
+                  <button type="button" className={styles.textButton} onClick={() => { setMfaSetup(null); setMfaCode(""); }}>Cancelar</button>
+                </form>
+              </>}
+              {!mfaSetup && (mfaEnabled
+                ? <form className={styles.securityActions} onSubmit={desativarMfa}>
+                  <input className={styles.formInput} aria-label="Código para desativar o MFA" placeholder="Código atual ou de recuperação"
+                    value={mfaCode} onChange={(event) => setMfaCode(event.target.value)} minLength={6} maxLength={32} required />
+                  <button className={styles.secondaryButton} type="submit" disabled={mfaBusy}>{mfaBusy ? "Aguarde…" : "Desativar"}</button>
+                </form>
+                : <div className={styles.securityActions}>
+                  <button className={styles.secondaryButton} type="button" onClick={iniciarMfa} disabled={mfaBusy}>
+                    {mfaBusy ? "Preparando…" : "Configurar MFA"}
+                  </button>
+                </div>)}
+              {backupCodes.length > 0 && <>
+                <p className={styles.ticketDate}>Salve agora. Cada código serve uma vez e não aparece de novo.</p>
+                <div className={styles.backupCodes}>{backupCodes.map((code) => <code key={code}>{code}</code>)}</div>
+              </>}
+              {mfaErro && <p className={styles.error} role="alert">{mfaErro}</p>}
+              {mfaAviso && <p className={styles.notice} role="status">{mfaAviso}</p>}
+            </div>
+          </section>
+
+          {/* E-mail de entrada. Fica fora de "Seus dados" porque não é um campo que salva:
+              é um pedido que só se completa no endereço novo. */}
+          <section className={styles.panel} aria-labelledby="conta-email">
+          <div className={styles.panelHeader}>
+            <div className={styles.sectionTitle}>
+              <AtSign size={17} aria-hidden="true" />
+              <div><h3 id="conta-email">E-mail de entrada</h3><p>É com ele que você entra na conta e recebe os avisos.</p></div>
+            </div>
+          </div>
+          <div className={styles.detail}>
+            <p className={styles.ticketDate}>Hoje: <strong>{identity.email}</strong></p>
+            {emailPendente
+              ? <div className={styles.pendingEmail}>
+                <p>
+                  Esperando confirmação de <strong>{emailPendente}</strong>. Abra o link que enviamos para esse
+                  endereço. Até lá, sua conta continua inteira no e-mail de sempre.
+                </p>
+                <div className={styles.securityActions}>
+                  <button type="button" className={styles.secondaryButton} disabled={emailBusy} onClick={cancelarTrocaDeEmail}>
+                    {emailBusy ? "Cancelando…" : "Cancelar a troca"}
+                  </button>
+                </div>
+              </div>
+              : !emailAberto
+                ? <div className={styles.securityActions}>
+                  <button type="button" className={styles.secondaryButton} onClick={() => { setEmailAberto(true); setEmailErro(""); setEmailAviso(""); }}>
+                    Trocar meu e-mail
+                  </button>
+                </div>
+                : <form className={styles.accountForm} onSubmit={pedirTrocaDeEmail}>
+                  <label className={styles.formLabel} htmlFor="conta-email-novo">Novo e-mail</label>
+                  <input className={styles.formInput} id="conta-email-novo" type="email" autoComplete="email"
+                    inputMode="email" required maxLength={254} placeholder="voce@exemplo.com"
+                    value={emailNovo} onChange={(event) => { setEmailNovo(event.target.value); setEmailErro(""); }} />
+                  <label className={styles.formLabel} htmlFor="conta-email-senha">Sua senha</label>
+                  <input className={styles.formInput} id="conta-email-senha" type="password" autoComplete="current-password"
+                    required value={emailSenha} onChange={(event) => { setEmailSenha(event.target.value); setEmailErro(""); }} />
+                  {mfaEnabled && <>
+                    <label className={styles.formLabel} htmlFor="conta-email-codigo">Código do app autenticador</label>
+                    <input className={styles.formInput} id="conta-email-codigo" inputMode="numeric" autoComplete="one-time-code"
+                      placeholder="6 dígitos" minLength={6} maxLength={32} required
+                      value={emailCodigo} onChange={(event) => { setEmailCodigo(event.target.value); setEmailErro(""); }} />
+                  </>}
+                  <small className={styles.ticketDate}>
+                    Mandamos um link para o endereço novo e um aviso para o atual. Quando você confirmar,
+                    todos os aparelhos saem da conta e você entra de novo com a mesma senha.
+                  </small>
+                  <div className={styles.formFoot}>
+                    <button type="button" className={styles.textButton} onClick={() => {
+                      setEmailAberto(false); setEmailNovo(""); setEmailSenha(""); setEmailCodigo(""); setEmailErro("");
+                    }}>Deixar como está</button>
+                    <button className={styles.primaryButton} type="submit" disabled={emailBusy || emailNovo.trim() === "" || emailSenha === ""}>
+                      {emailBusy ? "Enviando…" : "Enviar link de confirmação"}
+                    </button>
+                  </div>
+                </form>}
+            {emailErro && <p className={styles.error} role="alert">{emailErro}</p>}
+            {emailAviso && <p className={styles.notice} role="status">{emailAviso}</p>}
+          </div>
+        </section>
+
+          {/* Aparelhos conectados. A sessão dura 12 horas, então a lista é curta de propósito —
+              serve para a pergunta "esqueci a conta aberta em algum lugar?". */}
+          <section className={styles.panel} aria-labelledby="conta-aparelhos">
+          <div className={styles.panelHeader}>
+            <div className={styles.sectionTitle}>
+              <MonitorSmartphone size={17} aria-hidden="true" />
+              <div><h3 id="conta-aparelhos">Aparelhos conectados</h3><p>Onde sua conta está aberta agora.</p></div>
+            </div>
+          </div>
+          <div className={styles.detail}>
+            {sessoes === null
+              ? <div className={styles.securityActions}>
+                <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={carregarSessoes}>
+                  {sessoesBusy ? "Procurando…" : "Ver aparelhos conectados"}
+                </button>
+              </div>
+              : <>
+                <ul className={styles.deviceList}>
+                  {sessoes.map((sessao) => (
+                    <li key={`${sessao.aparelho}-${sessao.entrouEm ?? ""}`} data-atual={sessao.atual ? "sim" : "nao"}>
+                      <strong>{sessao.aparelho}{sessao.atual ? " · este aqui" : ""}</strong>
+                      <small className={styles.ticketDate}>
+                        {sessao.entrouEm ? `Entrou em ${formatarData(sessao.entrouEm)}` : "Entrada sem registro"}
+                        {sessao.ip ? ` · ${sessao.ip}` : ""}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+                <div className={styles.securityActions}>
+                  <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={carregarSessoes}>
+                    {sessoesBusy ? "Atualizando…" : "Atualizar"}
+                  </button>
+                  {sessoes.length > 1 && <button type="button" className={styles.secondaryButton} disabled={sessoesBusy} onClick={sairDosOutros}>
+                    Sair dos outros aparelhos
+                  </button>}
+                </div>
+              </>}
+            {sessoesErro && <p className={styles.error} role="alert">{sessoesErro}</p>}
+            {sessoesAviso && <p className={styles.notice} role="status">{sessoesAviso}</p>}
+          </div>
+        </section>
+
         </div>
       </section>
 
-      <section className={`${styles.panel} ${styles.securityPanel}`} aria-labelledby="conta-privacidade">
-        <div className={styles.securityTop}><h2 id="conta-privacidade">Privacidade e dados</h2></div>
-        <p>
-          Você pode baixar aqui mesmo uma cópia de tudo que a Orange guarda sobre você — conta, pedidos,
-          atendimentos, cupons e os e-mails que enviamos. É um direito seu pela LGPD, e não precisa de chamado.
-          Para corrigir algo que não dá para editar nesta tela, escreva para <a className={styles.notice} href="mailto:orange@bebaorange.com">orange@bebaorange.com</a>.
-          {identity.termsAcceptedAt
-            ? ` Você aceitou os Termos e a Política de privacidade em ${formatarData(identity.termsAcceptedAt)}.`
-            : ""}
-        </p>
-        {!exportAberto
-          ? <div className={styles.securityActions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => { setExportAberto(true); setExportErro(""); setExportAviso(""); }}>
-              Baixar meus dados
-            </button>
-            <a className={styles.secondaryButton} href="/privacidade">Política de privacidade</a>
-            <a className={styles.secondaryButton} href="/cookies">Preferências de cookies</a>
-            <a className={styles.secondaryButton} href="/termos">Termos de uso</a>
-          </div>
-          : <form className={styles.accountForm} onSubmit={exportarDados}>
-            <label className={styles.formLabel} htmlFor="export-senha">Confirme sua senha</label>
-            <input className={styles.formInput} id="export-senha" type="password" autoComplete="current-password"
-              required value={exportSenha} onChange={(event) => { setExportSenha(event.target.value); setExportErro(""); }} />
-            {mfaEnabled && <>
-              <label className={styles.formLabel} htmlFor="export-codigo">Código do app autenticador</label>
-              <input className={styles.formInput} id="export-codigo" inputMode="numeric" autoComplete="one-time-code"
-                placeholder="6 dígitos" minLength={6} maxLength={32} required
-                value={exportCodigo} onChange={(event) => { setExportCodigo(event.target.value); setExportErro(""); }} />
-            </>}
-            <small className={styles.ticketDate}>
-              O arquivo reúne seu endereço, telefone, pedidos e conversas num lugar só, então pedimos a senha
-              de novo. Senha e códigos de recuperação não entram nele.
-            </small>
-            <div className={styles.formFoot}>
-              <button type="button" className={styles.textButton} onClick={() => {
-                setExportAberto(false); setExportSenha(""); setExportCodigo(""); setExportErro("");
-              }}>Agora não</button>
-              <button className={styles.primaryButton} type="submit" disabled={exportBusy || exportSenha === ""}>
-                {exportBusy ? "Gerando…" : "Baixar arquivo (.json)"}
-              </button>
-            </div>
-          </form>}
-        {exportErro && <p className={styles.error} role="alert">{exportErro}</p>}
-        {exportAviso && <p className={styles.notice} role="status">{exportAviso}</p>}
-      </section>
-
-      {/* Exclusão da conta: fica por último e separado do resto, porque é a única ação
-          da tela que não dá para desfazer depois do prazo. Não é um chamado para a
-          equipe abrir — é um direito da LGPD, e por isso resolve aqui mesmo. */}
-      {!exclusaoEm && <section className={`${styles.panel} ${styles.deletePanel}`} aria-labelledby="conta-exclusao">
-        <div className={styles.securityTop}>
-          <h2 id="conta-exclusao">Apagar minha conta</h2>
+      <section className={styles.accountGroup} aria-labelledby="grupo-privacidade">
+        <div className={styles.groupHead}>
+          <h2 id="grupo-privacidade">Privacidade e dados</h2>
+          <p>O que guardamos, como levar embora e como encerrar de vez.</p>
         </div>
-        <p>
-          Apaga seus dados de cliente e todo o seu histórico de atendimento. Fica um prazo de
-          <strong> 30 dias</strong> antes de valer: durante esse tempo a conta funciona normalmente e você
-          pode cancelar aqui. Passado o prazo, não há como recuperar.
-        </p>
-        <p className={styles.deleteFinePrint}>
-          Pedidos já feitos continuam registrados por obrigação fiscal, mas sem seu nome, e-mail ou telefone.
-        </p>
-        {!exclusaoAberta
-          ? <div className={styles.securityActions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => { setExclusaoAberta(true); setExclusaoErro(""); setExclusaoAviso(""); }}>
-              Quero apagar minha conta
-            </button>
-            {exclusaoAviso && <p className={styles.notice} role="status">{exclusaoAviso}</p>}
-          </div>
-          : <form className={styles.accountForm} onSubmit={pedirExclusao}>
-            <label className={styles.formLabel} htmlFor="exclusao-senha">Sua senha</label>
-            <input className={styles.formInput} id="exclusao-senha" type="password" autoComplete="current-password"
-              required value={exclusaoSenha} onChange={(event) => { setExclusaoSenha(event.target.value); setExclusaoErro(""); }} />
-            {mfaEnabled && <>
-              <label className={styles.formLabel} htmlFor="exclusao-codigo">Código do app autenticador</label>
-              <input className={styles.formInput} id="exclusao-codigo" inputMode="numeric" autoComplete="one-time-code"
-                placeholder="6 dígitos" minLength={6} maxLength={32} required
-                value={exclusaoCodigo} onChange={(event) => { setExclusaoCodigo(event.target.value); setExclusaoErro(""); }} />
-            </>}
-            <label className={styles.formLabel} htmlFor="exclusao-palavra">Digite <strong>APAGAR</strong> para confirmar</label>
-            <input className={styles.formInput} id="exclusao-palavra" type="text" autoComplete="off" spellCheck={false}
-              placeholder="APAGAR" required
-              value={exclusaoPalavra} onChange={(event) => { setExclusaoPalavra(event.target.value); setExclusaoErro(""); }} />
-            <div className={styles.formFoot}>
-              <button type="button" className={styles.textButton} onClick={() => {
-                setExclusaoAberta(false); setExclusaoSenha(""); setExclusaoCodigo(""); setExclusaoPalavra(""); setExclusaoErro("");
-              }}>Deixar como está</button>
-              <button className={styles.primaryButton} type="submit"
-                disabled={exclusaoBusy || exclusaoSenha === "" || exclusaoPalavra.trim().toUpperCase() !== "APAGAR"}>
-                {exclusaoBusy ? "Registrando…" : "Marcar exclusão em 30 dias"}
+
+        <section className={`${styles.panel} ${styles.securityPanel}`} aria-labelledby="conta-privacidade">
+          <div className={styles.securityTop}><h3 id="conta-privacidade">Privacidade e dados</h3></div>
+          <p>
+            Você pode baixar aqui mesmo uma cópia de tudo que a Orange guarda sobre você — conta, pedidos,
+            atendimentos, cupons e os e-mails que enviamos. É um direito seu pela LGPD, e não precisa de chamado.
+            Para corrigir algo que não dá para editar nesta tela, escreva para <a className={styles.notice} href="mailto:orange@bebaorange.com">orange@bebaorange.com</a>.
+            {identity.termsAcceptedAt
+              ? ` Você aceitou os Termos e a Política de privacidade em ${formatarData(identity.termsAcceptedAt)}.`
+              : ""}
+          </p>
+          {!exportAberto
+            ? <div className={styles.securityActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => { setExportAberto(true); setExportErro(""); setExportAviso(""); }}>
+                Baixar meus dados
               </button>
+              <a className={styles.secondaryButton} href="/privacidade">Política de privacidade</a>
+              <a className={styles.secondaryButton} href="/cookies">Preferências de cookies</a>
+              <a className={styles.secondaryButton} href="/termos">Termos de uso</a>
             </div>
-            {exclusaoErro && <p className={styles.error} role="alert">{exclusaoErro}</p>}
-          </form>}
-      </section>}
+            : <form className={styles.accountForm} onSubmit={exportarDados}>
+              <label className={styles.formLabel} htmlFor="export-senha">Confirme sua senha</label>
+              <input className={styles.formInput} id="export-senha" type="password" autoComplete="current-password"
+                required value={exportSenha} onChange={(event) => { setExportSenha(event.target.value); setExportErro(""); }} />
+              {mfaEnabled && <>
+                <label className={styles.formLabel} htmlFor="export-codigo">Código do app autenticador</label>
+                <input className={styles.formInput} id="export-codigo" inputMode="numeric" autoComplete="one-time-code"
+                  placeholder="6 dígitos" minLength={6} maxLength={32} required
+                  value={exportCodigo} onChange={(event) => { setExportCodigo(event.target.value); setExportErro(""); }} />
+              </>}
+              <small className={styles.ticketDate}>
+                O arquivo reúne seu endereço, telefone, pedidos e conversas num lugar só, então pedimos a senha
+                de novo. Senha e códigos de recuperação não entram nele.
+              </small>
+              <div className={styles.formFoot}>
+                <button type="button" className={styles.textButton} onClick={() => {
+                  setExportAberto(false); setExportSenha(""); setExportCodigo(""); setExportErro("");
+                }}>Agora não</button>
+                <button className={styles.primaryButton} type="submit" disabled={exportBusy || exportSenha === ""}>
+                  {exportBusy ? "Gerando…" : "Baixar arquivo (.json)"}
+                </button>
+              </div>
+            </form>}
+          {exportErro && <p className={styles.error} role="alert">{exportErro}</p>}
+          {exportAviso && <p className={styles.notice} role="status">{exportAviso}</p>}
+        </section>
+
+        {/* Exclusão da conta: fica por último e separado do resto, porque é a única ação
+            da tela que não dá para desfazer depois do prazo. Não é um chamado para a
+            equipe abrir — é um direito da LGPD, e por isso resolve aqui mesmo. */}
+        {!exclusaoEm && <section className={`${styles.panel} ${styles.deletePanel}`} aria-labelledby="conta-exclusao">
+          <div className={styles.securityTop}>
+            <h3 id="conta-exclusao">Apagar minha conta</h3>
+          </div>
+          <p>
+            Apaga seus dados de cliente e todo o seu histórico de atendimento. Fica um prazo de
+            <strong> 30 dias</strong> antes de valer: durante esse tempo a conta funciona normalmente e você
+            pode cancelar aqui. Passado o prazo, não há como recuperar.
+          </p>
+          <p className={styles.deleteFinePrint}>
+            Pedidos já feitos continuam registrados por obrigação fiscal, mas sem seu nome, e-mail ou telefone.
+          </p>
+          {!exclusaoAberta
+            ? <div className={styles.securityActions}>
+              <button type="button" className={styles.secondaryButton} onClick={() => { setExclusaoAberta(true); setExclusaoErro(""); setExclusaoAviso(""); }}>
+                Quero apagar minha conta
+              </button>
+              {exclusaoAviso && <p className={styles.notice} role="status">{exclusaoAviso}</p>}
+            </div>
+            : <form className={styles.accountForm} onSubmit={pedirExclusao}>
+              <label className={styles.formLabel} htmlFor="exclusao-senha">Sua senha</label>
+              <input className={styles.formInput} id="exclusao-senha" type="password" autoComplete="current-password"
+                required value={exclusaoSenha} onChange={(event) => { setExclusaoSenha(event.target.value); setExclusaoErro(""); }} />
+              {mfaEnabled && <>
+                <label className={styles.formLabel} htmlFor="exclusao-codigo">Código do app autenticador</label>
+                <input className={styles.formInput} id="exclusao-codigo" inputMode="numeric" autoComplete="one-time-code"
+                  placeholder="6 dígitos" minLength={6} maxLength={32} required
+                  value={exclusaoCodigo} onChange={(event) => { setExclusaoCodigo(event.target.value); setExclusaoErro(""); }} />
+              </>}
+              <label className={styles.formLabel} htmlFor="exclusao-palavra">Digite <strong>APAGAR</strong> para confirmar</label>
+              <input className={styles.formInput} id="exclusao-palavra" type="text" autoComplete="off" spellCheck={false}
+                placeholder="APAGAR" required
+                value={exclusaoPalavra} onChange={(event) => { setExclusaoPalavra(event.target.value); setExclusaoErro(""); }} />
+              <div className={styles.formFoot}>
+                <button type="button" className={styles.textButton} onClick={() => {
+                  setExclusaoAberta(false); setExclusaoSenha(""); setExclusaoCodigo(""); setExclusaoPalavra(""); setExclusaoErro("");
+                }}>Deixar como está</button>
+                <button className={styles.primaryButton} type="submit"
+                  disabled={exclusaoBusy || exclusaoSenha === "" || exclusaoPalavra.trim().toUpperCase() !== "APAGAR"}>
+                  {exclusaoBusy ? "Registrando…" : "Marcar exclusão em 30 dias"}
+                </button>
+              </div>
+              {exclusaoErro && <p className={styles.error} role="alert">{exclusaoErro}</p>}
+            </form>}
+        </section>}
+      </section>
     </div>
   );
 }

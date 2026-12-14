@@ -90,9 +90,31 @@
 /* Cabeçalho do painel: título à esquerda, ação opcional à direita.
    Os títulos vêm sempre dentro de um <div> para o flex não deixar o h2 e o p lado a lado. */
 .panelHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 23px 24px 18px; border-bottom: 1px solid #ffffff12; }
-.panelHeader h2 { margin: 0; font-size: 19px; }
+.panelHeader h2, .panelHeader h3 { margin: 0; font-size: 18px; }
+/* A topbar é grudenta: sem isto o atalho do cartão de passos para o painel certo. */
+.panelHeader h3, .securityTop h3 { scroll-margin-top: 96px; }
 .panelHeader p { margin: 7px 0 0; color: #99928a; font-size: 13px; line-height: 1.5; }
 .ticketList { display: grid; gap: 1px; background: #ffffff12; }
+/* Cabeçalho de grupo dentro da lista ("Em aberto" / "Encerrados"). Fica grudento porque
+   no celular a lista rola dentro do painel, e o rótulo do grupo tem de seguir à vista. */
+.ticketGroup {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 20px;
+  background: #17150f;
+  color: #8f8880;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.ticketGroup span { color: #c9c2b9; letter-spacing: normal; }
 .ticketItem { width: 100%; padding: 17px 20px; border: 0; background: #111110; color: #f5f2ed; text-align: left; cursor: pointer; }
 .ticketItem:hover, .ticketSelected { background: #1b1713; }
 .ticketTitle { display: grid; gap: 7px; min-width: 0; }
@@ -126,10 +148,12 @@
 .empty { display: grid; min-height: 270px; place-content: center; justify-items: center; padding: 26px; color: #9d968e; text-align: center; }
 .empty strong { margin-bottom: 8px; color: #f0ece6; font-size: 15px; }
 .empty span { max-width: 300px; font-size: 12px; line-height: 1.6; }
-.accountGrid { display: grid; grid-template-columns: 1.4fr .8fr; gap: 18px; margin-top: 18px; }
+/* Quatro painéis de acesso em duas colunas iguais. align-items: start para o painel do MFA
+   crescer com os códigos de recuperação sem esticar o vizinho. */
+.accountGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px; margin-top: 18px; }
 .securityPanel { padding: 22px 24px; }
 .securityTop { justify-content: flex-start; }
-.securityTop h2 { margin: 0; font-size: 17px; }
+.securityTop h2, .securityTop h3 { margin: 0; font-size: 17px; }
 .securityPanel > p { margin: 12px 0 18px; color: #9c958d; font-size: 12px; line-height: 1.65; }
 .securityActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .secretBox { margin: 17px 0 4px; padding: 13px; border: 1px dashed #ff790066; border-radius: 11px; color: #ffc18b; font: 13px monospace; overflow-wrap: anywhere; }
@@ -193,7 +217,7 @@
   .topbar { margin-bottom: 40px; }
   .topActions > span { display: none; }
   .topActions button { padding: 9px 11px; }
-  .ticketItem { padding-inline: 14px; }
+  .ticketItem, .ticketGroup { padding-inline: 14px; }
   .detail { padding: 18px 15px; }
   .message { max-width: 96%; }
   .liveBar { border-radius: 16px; align-items: flex-start; }
@@ -312,9 +336,23 @@
 /* =========================================================
    MINHA CONTA
    ========================================================= */
-.accountStack { display: grid; gap: 18px; }
+.accountStack { display: grid; gap: 28px; }
 /* Dentro da pilha o espaçamento já vem do gap: o margin-top do .accountGrid dobraria. */
 .accountStack .accountGrid { margin-top: 0; }
+/* Os três grupos da tela: dados, entrada e segurança, privacidade. O título do grupo é
+   que faz a tela virar um índice em vez de uma pilha de cartões iguais. */
+.accountGroup { display: grid; gap: 14px; }
+.groupHead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding-left: 2px; }
+.groupHead h2 {
+  margin: 0;
+  color: #f4f0ea;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.groupHead p { margin: 0; color: #8f8880; font-size: 12px; line-height: 1.5; }
+.accountStack > .accountAlert, .accountStack > .setupCard { margin-bottom: -10px; }
 /* Cartão de "sua conta do seu jeito": o que falta para a conta ficar completa. */
 .setupCard {
   display: grid;
@@ -337,6 +375,9 @@
   color: #a69f97;
   font-size: 12px;
 }
+/* O passo pendente é um atalho; o pronto é só texto. */
+.setupList li a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff40; }
+.setupList li a:hover { color: #ffc18b; text-decoration-color: #ffad68; }
 .setupList li[data-pronto="sim"] { border-color: #4fa97855; color: #8dd8a9; }
 .setupList li[data-pronto="sim"] > svg { color: #67cc8d; }
 .setupList li[data-pronto="nao"] > svg { color: #8e8880; }
@@ -373,7 +414,7 @@
 .deletePanel { padding: 22px 24px; border-color: #e0604a3d; }
 .deletePanel > p { margin: 12px 0 0; color: #9c958d; font-size: 12px; line-height: 1.65; }
 .deletePanel > p strong { color: #e8e3dc; }
-.deletePanel .securityTop h2 { color: #ef7a62; }
+.deletePanel .securityTop h2, .deletePanel .securityTop h3 { color: #ef7a62; }
 .deletePanel .accountForm { margin-top: 16px; }
 .deleteFinePrint { color: #857e76 !important; font-size: 11px !important; }
 
