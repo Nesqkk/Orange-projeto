@@ -1,9 +1,8 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import { ArrowLeft, ArrowRight, Bot, ChevronRight, Gift, LifeBuoy, MessageCircle, Package, Plus, UserRound, UsersRound } from "lucide-react";
+import { ArrowLeft, Bot, ChevronRight, House, LifeBuoy, MessageCircle, Package, Plus, UserRound } from "lucide-react";
 import styles from "@/app/central-de-operacoes/portal.module.css";
 import { apiFetch } from "@/lib/api";
 import {
@@ -11,27 +10,28 @@ import {
   useStickToBottom, useTypingSignal, useUnreadTitle, type SyncResponse, type Ticket, type TicketMessage,
 } from "@/lib/support";
 import { CustomerAccount } from "@/components/customer-account";
+import { CustomerHome, type Aba } from "@/components/customer-home";
 import { CustomerOrders } from "@/components/customer-orders";
 import { mascararTelefone, primeiroNome, type Identidade } from "@/lib/conta";
 import { useTelaEstreita } from "@/lib/use-tela-estreita";
 
 type SupportInfo = { botEnabled: boolean; botName: string; openNow: boolean | null; nextChange: string | null };
 type Contact = { whatsapp: string | null; whatsappLabel: string | null; enabled: boolean };
-type Aba = "atendimento" | "pedidos" | "conta";
-
-const abas: { id: Aba; label: string; icone: typeof LifeBuoy }[] = [
-  { id: "atendimento", label: "Atendimento", icone: LifeBuoy },
-  { id: "pedidos", label: "Meus pedidos", icone: Package },
-  { id: "conta", label: "Minha conta", icone: UserRound },
+// `curto` é o nome na barra de baixo do celular, onde quatro itens dividem a largura.
+const abas: { id: Aba; label: string; curto: string; descricao: string; icone: typeof LifeBuoy }[] = [
+  { id: "inicio", label: "Início", curto: "Início", descricao: "", icone: House },
+  { id: "atendimento", label: "Atendimento", curto: "Ajuda", descricao: "Fale com a equipe Orange e acompanhe as respostas.", icone: LifeBuoy },
+  { id: "pedidos", label: "Meus pedidos", curto: "Pedidos", descricao: "O pagamento e a retirada de cada pedido.", icone: Package },
+  { id: "conta", label: "Minha conta", curto: "Conta", descricao: "Toque em um item para ver ou mudar.", icone: UserRound },
 ];
 
 /** Aba pedida na URL: /central-de-operacoes/?aba=pedidos (e ?chamado= sempre cai no atendimento). */
 function abaDaUrl(): Aba {
-  if (typeof window === "undefined") return "atendimento";
+  if (typeof window === "undefined") return "inicio";
   const params = new URLSearchParams(window.location.search);
   if (params.get("chamado")) return "atendimento";
   const pedida = params.get("aba");
-  return pedida === "pedidos" || pedida === "conta" ? pedida : "atendimento";
+  return abas.find((item) => item.id === pedida)?.id ?? "inicio";
 }
 
 function authorLabel(message: TicketMessage) {
@@ -41,16 +41,17 @@ function authorLabel(message: TicketMessage) {
 }
 
 /**
- * Área do cliente: atendimento, pedidos e dados da conta em três abas.
+ * Área do cliente: Início, Atendimento, Meus pedidos e Minha conta.
  *
- * Antes era uma página só, com tudo empilhado — no celular virava uma rolagem
- * sem fim antes de chegar na conversa. Agora cada assunto é uma aba, e no celular
- * a lista de chamados e a conversa se alternam (uma por vez), como num app de mensagens.
+ * O Início diz o que espera a pessoa e leva ao resto. Cada tela tem endereço próprio
+ * (?aba=), então o "voltar" do navegador funciona e dá para mandar o link de uma delas.
+ * No celular o menu fica fixo embaixo, e a lista de chamados e a conversa se alternam
+ * (uma por vez), como num app de mensagens.
  */
 export function CustomerOperations({ identity, onIdentity }: { identity: Identidade; onIdentity: (next: Identidade) => void }) {
   const router = useRouter();
   const { email, name } = identity;
-  const [aba, setAba] = useState<Aba>("atendimento");
+  const [aba, setAba] = useState<Aba>("inicio");
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -89,7 +90,13 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
   useUnreadTitle(unreadTotal);
 
   // A aba vem da URL (link do e-mail de aviso), só depois da hidratação.
-  useEffect(() => { setAba(abaDaUrl()); }, []);
+  // O popstate cobre o "voltar" e o "avançar" do navegador.
+  useEffect(() => {
+    const ler = () => setAba(abaDaUrl());
+    ler();
+    window.addEventListener("popstate", ler);
+    return () => window.removeEventListener("popstate", ler);
+  }, []);
 
   const sync = useCallback(async () => {
     const params = new URLSearchParams();
@@ -152,7 +159,27 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
       .finally(() => reading.current.delete(id));
   }, [selected, conversaNaTela]);
 
+  function irPara(destino: Aba) {
+    setError(""); setNotice("");
+    if (destino !== aba) {
+      // Troca a query inteira: um ?chamado= antigo mandaria o recarregar de volta para a conversa.
+      window.history.pushState(null, "", destino === "inicio" ? window.location.pathname : `?aba=${destino}`);
+      setAba(destino);
+    }
+    window.scrollTo({ top: 0 });
+  }
+
+  function navegar(event: MouseEvent<HTMLAnchorElement>, destino: Aba) {
+    // Ctrl/Cmd + clique segue abrindo em outra aba do navegador.
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    // Tocar em "Ajuda" já estando nela volta para a lista de chamados.
+    if (destino === "atendimento" && aba === "atendimento") voltarParaLista();
+    irPara(destino);
+  }
+
   function abrirChamado(id: string) {
+    irPara("atendimento");
     setSelectedId(id);
     setShowComposer(false);
     setConversaAberta(true);
@@ -162,9 +189,7 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
   function abrirComposer() {
     setShowComposer(true);
     setConversaAberta(true);
-    setAba("atendimento");
-    setError("");
-    setNotice("");
+    irPara("atendimento");
   }
 
   function voltarParaLista() {
@@ -186,10 +211,10 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
       setTickets((current) => upsertTicket(current, ticket));
       setSelectedId(ticket.id); setShowComposer(false); setConversaAberta(true);
       setNotice(ticket.contactPreference === "WHATSAPP"
-        ? `Solicitação ${ticket.protocol} enviada. A equipe vai chamar no WhatsApp ${ticket.whatsappLabel} citando esse protocolo.`
+        ? `Chamado ${ticket.protocol} enviado. A equipe vai chamar no WhatsApp ${ticket.whatsappLabel} citando esse protocolo.`
         : ticket.botState === "ACTIVE" || ticket.messages.some((message) => message.kind === "BOT")
-          ? `Solicitação ${ticket.protocol} enviada. A assistente já respondeu aqui embaixo.`
-          : `Solicitação ${ticket.protocol} enviada. A equipe Orange responde por aqui, e a conversa atualiza sozinha.`);
+          ? `Chamado ${ticket.protocol} enviado. A assistente já respondeu aqui embaixo.`
+          : `Chamado ${ticket.protocol} enviado. A equipe Orange responde por aqui, e a conversa atualiza sozinha.`);
       formElement.reset();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Não foi possível abrir o atendimento.");
@@ -240,6 +265,7 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
   }
 
   const saudacao = primeiroNome(name);
+  const telaAtual = abas.find((item) => item.id === aba) ?? abas[0];
 
   return (
     <main className={styles.page}>
@@ -248,29 +274,27 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
         <div className={styles.topActions}><span>{email}</span><button type="button" onClick={logout}>Sair</button></div>
       </header>
       <div className={styles.pageContent}>
-        <div className={styles.heading}>
+        <div className={`${styles.heading} ${aba === "atendimento" && conversaAberta ? styles.headingConversa : ""}`}>
           <div>
-            <p className={styles.eyebrow}>CENTRAL DE OPERAÇÕES / CLIENTE</p>
-            <h1>Olá{saudacao ? `, ${saudacao}` : ""}</h1>
-            <p>Seus atendimentos, seus pedidos e os dados da sua conta, num lugar só.</p>
+            {aba === "inicio" ? <h1>Olá{saudacao ? `, ${saudacao}` : ""}</h1>
+              : <><h1>{telaAtual.label}</h1><p>{telaAtual.descricao}</p></>}
           </div>
         </div>
 
-        {/* aria-controls fica só na aba aberta: o painel das outras não está no HTML. */}
-        <nav className={styles.tabs} role="tablist" aria-label="Áreas da sua conta">
-          {abas.map(({ id, label, icone: Icone }) => (
-            <button key={id} type="button" role="tab" id={`aba-${id}`} aria-selected={aba === id}
-              aria-controls={aba === id ? `painel-${id}` : undefined}
-              className={`${styles.tab} ${aba === id ? styles.tabActive : ""}`}
-              onClick={() => { setAba(id); setError(""); setNotice(""); }}>
-              <Icone size={15} aria-hidden="true" />
-              <span>{label}</span>
+        {/* Links de verdade, e não role="tab": cada tela tem endereço. No celular o CSS fixa este
+            mesmo menu na base da tela. */}
+        <nav className={styles.tabs} aria-label="Sua área">
+          {abas.map(({ id, label, curto, icone: Icone }) => (
+            <a key={id} href={id === "inicio" ? "/central-de-operacoes/" : `?aba=${id}`} aria-current={aba === id ? "page" : undefined}
+              className={`${styles.tab} ${aba === id ? styles.tabActive : ""}`} onClick={(event) => navegar(event, id)}>
+              <Icone size={17} aria-hidden="true" />
+              <span className={styles.tabLong}>{label}</span><span className={styles.tabShort}>{curto}</span>
               {id === "atendimento" && unreadTotal > 0 && <span className={styles.unreadBadge} aria-label={`${unreadTotal} ${unreadTotal === 1 ? "mensagem nova" : "mensagens novas"}`}>{unreadTotal > 9 ? "9+" : unreadTotal}</span>}
-            </button>
+            </a>
           ))}
         </nav>
 
-        {aba === "atendimento" && <div id="painel-atendimento" role="tabpanel" aria-labelledby="aba-atendimento" className={styles.tabPanel}>
+        {aba === "atendimento" && <div className={styles.tabPanel}>
           {(error || notice) && <p className={error ? styles.error : styles.notice} role={error ? "alert" : "status"}>{error || notice}</p>}
 
           <div className={styles.liveBar} role="status">
@@ -281,21 +305,21 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
           </div>
 
           <div className={`${styles.columns} ${conversaAberta ? styles.verConversa : styles.verLista}`}>
-            <section className={`${styles.panel} ${styles.listColumn}`} aria-label="Minhas solicitações">
+            <section className={`${styles.panel} ${styles.listColumn}`} aria-label="Meus chamados">
               <div className={styles.panelHeader}>
                 <div>
-                  <h2>Minhas solicitações</h2>
+                  <h2>Meus chamados</h2>
                   <p>
-                    {abertos > 0 ? `${abertos} em aberto` : "nenhum em aberto"}
+                    {abertos > 0 ? `${abertos} em aberto` : "Nenhum em aberto"}
                     {tickets.length !== abertos ? ` · ${tickets.length} no total` : ""}
                     {unreadTotal ? ` · ${unreadTotal} ${unreadTotal === 1 ? "nova" : "novas"}` : ""}
                   </p>
                 </div>
                 <button className={styles.primaryButton} type="button" onClick={abrirComposer}>
-                  <Plus size={15} aria-hidden="true" /> Nova
+                  <Plus size={15} aria-hidden="true" /> Novo chamado
                 </button>
               </div>
-              {loading ? <div className={styles.empty}><span>Carregando solicitações…</span></div> : tickets.length ? <div className={styles.ticketList}>
+              {loading ? <div className={styles.empty}><span>Carregando chamados…</span></div> : tickets.length ? <div className={styles.ticketList}>
                 {gruposDeChamados.map((grupo) => grupo.itens.length === 0 ? null : <Fragment key={grupo.titulo}>
                   <p className={styles.ticketGroup}>{grupo.titulo}<span>{grupo.itens.length}</span></p>
                   {grupo.itens.map((ticket) => <button key={ticket.id} type="button" className={`${styles.ticketItem} ${ticket.id === selectedId && !showComposer ? styles.ticketSelected : ""}`} onClick={() => abrirChamado(ticket.id)}>
@@ -308,26 +332,26 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
                   </button>)}
                 </Fragment>)}
               </div> : <div className={styles.empty}>
-                <strong>Nenhuma solicitação ainda</strong>
-                <span>Quando precisar de ajuda, abra um chamado para falar com a equipe Orange.</span>
+                <strong>Nenhum chamado ainda</strong>
+                <span>Um chamado é uma conversa com a equipe Orange. Abra um sempre que precisar de ajuda.</span>
                 <button className={styles.primaryButton} type="button" onClick={abrirComposer}>Abrir um chamado</button>
               </div>}
             </section>
 
-            <section className={`${styles.panel} ${styles.detailColumn}`} aria-label={showComposer ? "Nova solicitação" : "Conversa de atendimento"}>
+            <section className={`${styles.panel} ${styles.detailColumn}`} aria-label={showComposer ? "Novo chamado" : "Conversa de atendimento"}>
               <button type="button" className={styles.backToList} onClick={voltarParaLista}>
                 <ArrowLeft size={15} aria-hidden="true" /> Meus chamados
               </button>
-              {showComposer ? <><div className={styles.panelHeader}><div><h2>Nova solicitação</h2><p>Descreva como podemos ajudar.</p></div></div><div className={styles.detail}><form className={styles.newTicketForm} onSubmit={submitTicket}>
+              {showComposer ? <><div className={styles.panelHeader}><div><h2>Novo chamado</h2><p>Diga o assunto e conte o que aconteceu.</p></div></div><div className={styles.detail}><form className={styles.newTicketForm} onSubmit={submitTicket}>
                 <label className={styles.formLabel} htmlFor="subject">Assunto</label><input className={styles.formInput} id="subject" name="subject" minLength={4} maxLength={160} placeholder="Ex.: Dúvida sobre meu pedido" required />
-                <label className={styles.formLabel} htmlFor="content">Mensagem</label><textarea className={styles.formTextarea} id="content" name="content" minLength={10} maxLength={4000} placeholder="Conte os detalhes da sua solicitação…" required />
+                <label className={styles.formLabel} htmlFor="content">Mensagem</label><textarea className={styles.formTextarea} id="content" name="content" minLength={10} maxLength={4000} placeholder="Conte os detalhes. Se for sobre um pedido, inclua o código dele." required />
                 {contact?.enabled && <fieldset className={styles.contactChoice}>
                   <legend className={styles.formLabel}>Como prefere ser atendido?</legend>
                   <label><input type="radio" name="contact-preference" checked={!wantsWhatsapp} onChange={() => setWantsWhatsapp(false)} /> Por aqui, no chat</label>
                   <label><input type="radio" name="contact-preference" checked={wantsWhatsapp} onChange={() => setWantsWhatsapp(true)} /> <MessageCircle size={14} aria-hidden="true" /> Pelo WhatsApp</label>
                   {wantsWhatsapp && <><label className={styles.formLabel} htmlFor="whatsapp">Seu WhatsApp com DDD</label><input className={styles.formInput} id="whatsapp" type="tel" inputMode="tel" autoComplete="tel-national" value={phone} onChange={(event) => setPhone(mascararTelefone(event.target.value))} placeholder="(61) 99999-9999" required /><small className={styles.ticketDate}>A equipe chama nesse número citando o protocolo do chamado. Usamos o número só para este atendimento.</small></>}
                 </fieldset>}
-                <div className={styles.formFoot}><span className={styles.ticketDate}>{info?.botEnabled ? `A ${info.botName} responde na hora; se precisar, ela chama a equipe.` : "As respostas aparecem nesta página, sem precisar atualizar."}</span><button className={styles.primaryButton} type="submit" disabled={busy}>{busy ? "Enviando…" : "Enviar solicitação"}</button></div>
+                <div className={styles.formFoot}><span className={styles.ticketDate}>{info?.botEnabled ? `A ${info.botName} responde na hora; se precisar, ela chama a equipe.` : "As respostas aparecem nesta página, sem precisar atualizar."}</span><button className={styles.primaryButton} type="submit" disabled={busy}>{busy ? "Enviando…" : "Enviar chamado"}</button></div>
               </form></div></> : selected ? <div className={styles.detail}>
                 <div className={styles.ticketHeading}><div>{selected.protocol && <p className={styles.protocol}>Protocolo <strong>{selected.protocol}</strong></p>}<h2>{selected.subject}</h2><p>Aberto em {formatDateTime(selected.createdAt)}{selected.botState === "ACTIVE" ? " · com a assistente" : selected.botState === "HANDOFF" ? " · na fila da equipe" : ""}</p></div><span className={styles.status} data-status={selected.status}>{statusLabels[selected.status]}</span></div>
                 {contact?.enabled && selected.status !== "CLOSED" && <div className={styles.contactBox}>
@@ -345,70 +369,24 @@ export function CustomerOperations({ identity, onIdentity }: { identity: Identid
                   {seen && <p className={styles.seenMark}>Visto pela equipe</p>}
                   {typingHere && <p className={styles.typing}><span aria-hidden="true"><i /><i /><i /></span>{typingHere.name ?? "Equipe Orange"} está digitando…</p>}
                 </div>
-                {selected.status !== "CLOSED" ? <form className={styles.replyForm} onSubmit={submitReply}><label className={styles.formLabel} htmlFor="reply">Responder</label><textarea className={styles.formTextarea} id="reply" value={reply} onChange={(event) => { setReply(event.target.value); signalTyping(); }} onKeyDown={replyKeyDown} minLength={2} maxLength={4000} placeholder="Escreva sua mensagem…" required /><div className={styles.formFoot}><span className={styles.ticketDate}>Enter envia · Shift + Enter quebra a linha.</span><button className={styles.primaryButton} type="submit" disabled={busy || !reply.trim()}>{busy ? "Enviando…" : "Enviar mensagem"}</button></div></form> : <p className={styles.notice}>Esta solicitação foi encerrada. Se precisar de mais ajuda, crie um novo chamado.</p>}
+                {selected.status !== "CLOSED" ? <form className={styles.replyForm} onSubmit={submitReply}><label className={styles.formLabel} htmlFor="reply">Responder</label><textarea className={styles.formTextarea} id="reply" value={reply} onChange={(event) => { setReply(event.target.value); signalTyping(); }} onKeyDown={replyKeyDown} minLength={2} maxLength={4000} placeholder="Escreva sua mensagem…" required /><div className={styles.formFoot}><span className={styles.ticketDate}>Enter envia · Shift + Enter quebra a linha.</span><button className={styles.primaryButton} type="submit" disabled={busy || !reply.trim()}>{busy ? "Enviando…" : "Enviar mensagem"}</button></div></form> : <p className={styles.notice}>Este chamado foi encerrado. Se precisar de mais ajuda, abra um novo.</p>}
               </div> : <div className={styles.empty}>
                 <strong>Converse com a equipe Orange</strong>
-                <span>Escolha uma solicitação para acompanhar as mensagens ou abra um chamado novo.</span>
+                <span>Escolha um chamado na lista para ler as mensagens, ou abra um novo.</span>
                 <button className={styles.primaryButton} type="button" onClick={abrirComposer}>Abrir um chamado</button>
               </div>}
             </section>
           </div>
 
-          <section className={styles.welcomeCard} aria-label="Boas-vindas à Orange">
-            <div className={styles.welcomeCopy}>
-              <h2>Valeu por se cadastrar!</h2>
-              <p>Agora você tá na lista. Quando a Orange começar a vender, você fica sabendo antes de todo mundo.</p>
-            </div>
-            <div className={styles.welcomeCoupon} aria-label="10% de desconto na primeira compra">
-              <small>Seu presente</small>
-              <strong>10% OFF</strong>
-              <span>na primeira compra</span>
-              <small>O código chega quando a Orange abrir.</small>
-            </div>
-          </section>
-
-          {/* Apresentação da marca: fica só enquanto não há chamado nenhum. Depois disso esta
-              aba é sobre a conversa com a equipe, e meia tela de institucional embaixo dela
-              só empurra a resposta para longe. O mesmo conteúdo continua na home. */}
-          {tickets.length === 0 && <section className={styles.aboutOrange} aria-labelledby="about-orange-title">
-            <div className={styles.aboutIntro}>
-              <h2 id="about-orange-title">Prazer,<br />Orange.<em>Suco de laranja de Brasília.</em></h2>
-              <div className={styles.orangeMascot} aria-hidden="true">
-                <svg viewBox="0 0 180 180" role="presentation">
-                  <path d="M53 94 32 119m95-25 21 25M72 135l-3 21m40-21 3 21" />
-                  <path d="M90 39c8-20 23-25 39-22-5 16-17 24-37 23" className={styles.mascotLeaf} />
-                  <circle cx="90" cy="93" r="44" />
-                  <circle cx="75" cy="91" r="3" className={styles.mascotFace} />
-                  <circle cx="105" cy="91" r="3" className={styles.mascotFace} />
-                  <path d="M78 105q12 12 24 0" className={styles.mascotFace} />
-                </svg>
-              </div>
-            </div>
-            <div className={styles.aboutItems}>
-              <article className={styles.aboutItem}>
-                <figure><Image src="/orange-logo-96.png" alt="" width={96} height={96} /></figure>
-                <p>A ideia é simples: laranja espremida, com aquele gosto que acorda. O Orange+ também tem uma opção com colágeno.</p>
-              </article>
-              <article className={styles.aboutItem}>
-                <figure className={styles.aboutIcon}><UsersRound aria-hidden="true" /></figure>
-                <p>A proposta prevê garrafas retornáveis, cashback e parceria com cooperativas. A meta do primeiro ano é devolver 100 mil garrafas ao ciclo.</p>
-              </article>
-              <article className={styles.aboutItem}>
-                <figure className={styles.aboutIcon}><Gift aria-hidden="true" /></figure>
-                <div>
-                  <p>Dá para comprar avulso ou assinar. Os primeiros 1.000 apoiadores poderão conhecer o kit numerado Founders.</p>
-                  <a href="/#linha">Ver o kit Founders <ArrowRight size={15} aria-hidden="true" /></a>
-                </div>
-              </article>
-            </div>
-          </section>}
         </div>}
 
-        {aba === "pedidos" && <div id="painel-pedidos" role="tabpanel" aria-labelledby="aba-pedidos" className={styles.tabPanel}>
+        {aba === "inicio" && <CustomerHome identity={identity} tickets={tickets} carregando={loading} irPara={irPara} abrirChamado={abrirChamado} novoChamado={abrirComposer} />}
+
+        {aba === "pedidos" && <div className={styles.tabPanel}>
           <CustomerOrders />
         </div>}
 
-        {aba === "conta" && <div id="painel-conta" role="tabpanel" aria-labelledby="aba-conta" className={styles.tabPanel}>
+        {aba === "conta" && <div className={styles.tabPanel}>
           <CustomerAccount identity={identity} onIdentity={onIdentity} />
         </div>}
       </div>

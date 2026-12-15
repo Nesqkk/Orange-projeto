@@ -5,7 +5,7 @@ import { ArrowRight, Package, RotateCcw } from "lucide-react";
 import styles from "@/app/central-de-operacoes/portal.module.css";
 import { apiFetch } from "@/lib/api";
 import { readError } from "@/lib/support";
-import { formatarData, formatarReais, tomDaEntrega, tomDoPagamento, type Pedido } from "@/lib/conta";
+import { formatarData, formatarReais, proximoPasso, tomDaEntrega, tomDoPagamento, type Pedido } from "@/lib/conta";
 
 /**
  * "Meus pedidos": lê `GET /api/orders/mine` (os 20 últimos).
@@ -39,10 +39,10 @@ export function CustomerOrders() {
     <section className={styles.panel} aria-label="Meus pedidos">
       <div className={styles.panelHeader}>
         <div>
-          <h2>Meus pedidos</h2>
-          <p>{orders === null ? "Buscando seus pedidos…"
-            : orders.length === 0 ? "Nada por aqui ainda."
-              : `${orders.length} ${orders.length === 1 ? "pedido" : "pedidos"} · do mais novo para o mais antigo`}</p>
+          <h2>{orders === null ? "Buscando seus pedidos…"
+            : orders.length === 0 ? "Seus pedidos"
+              : `${orders.length} ${orders.length === 1 ? "pedido" : "pedidos"}`}</h2>
+          {orders !== null && orders.length > 1 && <p>Do mais novo para o mais antigo.</p>}
         </div>
         <button type="button" className={styles.textButton} onClick={() => setRecarga((valor) => valor + 1)}>
           <RotateCcw size={13} aria-hidden="true" /> Atualizar
@@ -76,6 +76,8 @@ export function CustomerOrders() {
                       <span className={styles.status} data-status={tomDaEntrega(order.deliveryStatus)}>{order.deliveryLabel}</span>
                     </div>
                   </div>
+
+                  {proximoPasso(order) && <p className={styles.orderNext}>{proximoPasso(order)}</p>}
 
                   <ul className={styles.orderItems}>
                     {order.items.map((item, index) => (

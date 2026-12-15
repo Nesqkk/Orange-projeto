@@ -28,6 +28,20 @@ export type Novidade = {
 /** Mais recente primeiro. Entrada nova vai no topo. */
 export const novidades: Novidade[] = [
   {
+    id: "2026-12-15-area-do-cliente",
+    data: "2026-12-15",
+    titulo: "Área do cliente mais fácil de usar",
+    resumo: "Quem entra na conta agora vê primeiro o que precisa de atenção e três caminhos claros: falar com a equipe, ver pedidos e cuidar da conta.",
+    itens: [
+      "Uma tela de início mostra mensagem nova, pedido esperando pagamento e pedido pronto para retirar, com o botão que resolve cada um.",
+      "No celular, o menu fica fixo na parte de baixo da tela.",
+      "Minha conta virou uma lista: toque em um item para ver ou mudar.",
+      "Cada pedido diz em uma frase qual é o próximo passo.",
+      "Corrigimos as garrafas 3D da página inicial, que não apareciam.",
+    ],
+    importante: false,
+  },
+  {
     id: "2026-12-14-conta-mais-organizada",
     data: "2026-12-14",
     titulo: "Conta e atendimento mais organizados",
@@ -36,6 +50,7 @@ export const novidades: Novidade[] = [
       "Minha conta agora tem três grupos: seus dados, entrada e segurança, e privacidade e dados. O passo que falta no topo leva direto ao painel que resolve ele.",
       "No atendimento, seus chamados em aberto ficam sempre acima dos encerrados.",
       "As duas garrafas, a PET de 300 ml e a de vidro de 500 ml, voltaram a encher na página inicial.",
+      "Compras passaram a contar na medição do site, para quem aceitou os cookies de medição — é o que a Política de cookies já descrevia, e quem recusou segue sem nenhum script de análise.",
     ],
     importante: false,
   },

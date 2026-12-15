@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { AtSign, BadgeCheck, Check, Circle, KeyRound, MailWarning, MonitorSmartphone, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import { AtSign, BadgeCheck, Check, ChevronDown, Circle, FileDown, KeyRound, MailWarning, MonitorSmartphone, ShieldCheck, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import styles from "@/app/central-de-operacoes/portal.module.css";
 import { apiFetch } from "@/lib/api";
 import { readError, sendJson } from "@/lib/support";
@@ -162,7 +162,7 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
       if (!response.ok) throw new Error(await readError(response));
       setMfaSetup(await response.json() as MfaSetup);
     } catch (caught) {
-      setMfaErro(caught instanceof Error ? caught.message : "Não foi possível iniciar o MFA.");
+      setMfaErro(caught instanceof Error ? caught.message : "Não foi possível iniciar a verificação em duas etapas.");
     } finally {
       setMfaBusy(false);
     }
@@ -175,9 +175,9 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
       const result = await sendJson<{ enabled: boolean; backupCodes: string[] }>("/api/auth/mfa/enable", "POST", { code: mfaCode });
       setMfaEnabled(result.enabled); setBackupCodes(result.backupCodes); setMfaSetup(null); setMfaCode("");
       onIdentity({ ...identity, mfaEnabled: result.enabled });
-      setMfaAviso("MFA ativado. Guarde os códigos de recuperação num lugar seguro.");
+      setMfaAviso("Duas etapas ativadas. Guarde os códigos de recuperação num lugar seguro.");
     } catch (caught) {
-      setMfaErro(caught instanceof Error ? caught.message : "Não foi possível ativar o MFA.");
+      setMfaErro(caught instanceof Error ? caught.message : "Não foi possível ativar a verificação em duas etapas.");
     } finally {
       setMfaBusy(false);
     }
@@ -190,9 +190,9 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
       await sendJson("/api/auth/mfa/disable", "POST", { code: mfaCode });
       setMfaEnabled(false); setBackupCodes([]); setMfaCode("");
       onIdentity({ ...identity, mfaEnabled: false });
-      setMfaAviso("MFA desativado.");
+      setMfaAviso("Duas etapas desativadas.");
     } catch (caught) {
-      setMfaErro(caught instanceof Error ? caught.message : "Não foi possível desativar o MFA.");
+      setMfaErro(caught instanceof Error ? caught.message : "Não foi possível desativar a verificação em duas etapas.");
     } finally {
       setMfaBusy(false);
     }
@@ -343,18 +343,28 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
   // Passos que deixam a conta completa. O e-mail entra só quando a API diz que falta
   // confirmar (quem entrou com o Google já chega confirmado).
   const passos = [
-    { label: "E-mail confirmado", pronto: identity.emailVerified !== false, alvo: "#conta-email" },
-    { label: "WhatsApp cadastrado", pronto: telefoneDigitos(identity.whatsapp) !== "", alvo: "#conta-dados" },
-    { label: "Duas etapas ativas", pronto: mfaEnabled, alvo: "#conta-mfa" },
+    { label: "E-mail confirmado", falta: "Confirmar e-mail", pronto: identity.emailVerified !== false, alvo: "#conta-email" },
+    { label: "WhatsApp cadastrado", falta: "Cadastrar WhatsApp", pronto: telefoneDigitos(identity.whatsapp) !== "", alvo: "#conta-dados" },
+    { label: "Duas etapas ativas", falta: "Ativar duas etapas", pronto: mfaEnabled, alvo: "#conta-mfa" },
   ];
   const prontos = passos.filter((passo) => passo.pronto).length;
 
+  // Os blocos vêm fechados: o atalho precisa abrir o certo antes de rolar até ele.
+  function abrirBloco(event: MouseEvent<HTMLAnchorElement>, alvo: string) {
+    const titulo = document.querySelector<HTMLElement>(alvo);
+    if (!titulo) return;
+    event.preventDefault();
+    const bloco = titulo.closest("details");
+    if (bloco) { bloco.open = true; bloco.querySelector("summary")?.focus({ preventScroll: true }); }
+    titulo.scrollIntoView({ block: "start" });
+  }
+
   return (
     <div className={styles.accountStack}>
-      <section className={styles.setupCard} aria-labelledby="conta-setup">
+      {(prontos < passos.length || plano) && <section className={styles.setupCard} aria-labelledby="conta-setup">
         <div>
-          <h2 id="conta-setup">Sua conta do seu jeito</h2>
-          <p>{prontos} de {passos.length} {prontos === 1 ? "passo pronto" : "passos prontos"}.</p>
+          <h2 id="conta-setup">{prontos < passos.length ? "Complete sua conta" : "Sua conta está completa"}</h2>
+          <p>{prontos} de {passos.length} prontos.{prontos < passos.length ? " Toque no que falta para resolver." : ""}</p>
         </div>
         <ul className={styles.setupList}>
           {passos.map((passo) => (
@@ -362,7 +372,7 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
               {passo.pronto ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
               {/* O passo que falta leva direto ao painel que resolve ele: a tela é comprida,
                   e saber o que falta sem saber onde mexer não ajuda ninguém. */}
-              {passo.pronto ? <span>{passo.label}</span> : <a href={passo.alvo}>{passo.label}</a>}
+              {passo.pronto ? <span>{passo.label}</span> : <a href={passo.alvo} onClick={(event) => abrirBloco(event, passo.alvo)}>{passo.falta}</a>}
               <span className={styles.srOnly}>{passo.pronto ? " (pronto)" : " (falta fazer)"}</span>
             </li>
           ))}
@@ -371,7 +381,7 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
           Plano que você escolheu: <strong>{plano.name}</strong> · {plano.amount} {plano.detail}
           {" "}<a href="/#planos">trocar</a>
         </p>}
-      </section>
+      </section>}
 
       {/* Aviso de exclusão marcada. Fica no topo, acima de tudo, porque é a informação
           mais importante da tela enquanto o prazo corre — e traz o cancelar junto. */}
@@ -407,20 +417,18 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
         </button>
       </div>}
 
-      {/* A tela cresceu para nove blocos, e empilhados eles viram um rolar sem fim. Agora
-          são três grupos com título — dados, entrada e segurança, privacidade — e cada um
-          responde uma pergunta diferente de quem chega aqui. */}
+      {/* Três grupos com título. Só "Seus dados" vem aberto, porque é o que mais se edita; o
+          resto são linhas que dizem o que fazem e abrem ao toque, para a tela caber num olhar. */}
       <section className={styles.accountGroup} aria-labelledby="grupo-dados">
         <div className={styles.groupHead}>
           <h2 id="grupo-dados">Seus dados</h2>
-          <p>Como a gente te chama e por onde te avisa.</p>
         </div>
 
         <section className={styles.panel} aria-labelledby="conta-dados">
           <div className={styles.panelHeader}>
             <div className={styles.sectionTitle}>
               <UserRound size={17} aria-hidden="true" />
-              <div><h3 id="conta-dados">Seus dados</h3><p>É assim que a equipe Orange te chama e te encontra.</p></div>
+              <div><h3 id="conta-dados">Nome e WhatsApp</h3><p>É assim que a equipe Orange te chama e te encontra.</p></div>
             </div>
           </div>
           <div className={styles.detail}>
@@ -472,17 +480,17 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
       <section className={styles.accountGroup} aria-labelledby="grupo-acesso">
         <div className={styles.groupHead}>
           <h2 id="grupo-acesso">Entrada e segurança</h2>
-          <p>Por onde você entra, o que protege a conta e onde ela está aberta.</p>
         </div>
 
         <div className={styles.accountGrid}>
-          <section className={styles.panel} aria-labelledby="conta-senha">
-            <div className={styles.panelHeader}>
+          <details className={`${styles.panel} ${styles.fold}`}>
+            <summary className={styles.panelHeader}>
               <div className={styles.sectionTitle}>
                 <KeyRound size={17} aria-hidden="true" />
                 <div><h3 id="conta-senha">Trocar a senha</h3><p>Ao salvar, os outros aparelhos conectados saem da conta.</p></div>
               </div>
-            </div>
+              <ChevronDown className={styles.foldIcon} size={18} aria-hidden="true" />
+            </summary>
             <div className={styles.detail}>
               <form className={styles.accountForm} onSubmit={trocarSenha}>
                 <label className={styles.formLabel} htmlFor="senha-atual">Senha atual</label>
@@ -510,19 +518,20 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
                 {senhaAviso && <p className={styles.notice} role="status">{senhaAviso}</p>}
               </form>
             </div>
-          </section>
+          </details>
 
-          <section className={styles.panel} aria-labelledby="conta-mfa">
-            <div className={styles.panelHeader}>
+          <details className={`${styles.panel} ${styles.fold}`}>
+            <summary className={styles.panelHeader}>
               <div className={styles.sectionTitle}>
                 {mfaEnabled ? <BadgeCheck size={17} aria-hidden="true" /> : <ShieldCheck size={17} aria-hidden="true" />}
                 <div>
-                  <h3 id="conta-mfa">Duas etapas (MFA)</h3>
+                  <h3 id="conta-mfa">Verificação em duas etapas</h3>
                   <p>Uma confirmação extra do app autenticador ao entrar.</p>
                 </div>
               </div>
               <span className={styles.status} data-status={mfaEnabled ? "RESOLVED" : "OPEN"}>{mfaEnabled ? "Ativo" : "Opcional"}</span>
-            </div>
+              <ChevronDown className={styles.foldIcon} size={18} aria-hidden="true" />
+            </summary>
             <div className={styles.detail}>
               {mfaSetup && <>
                 <p className={styles.ticketDate}>Cadastre esta chave no seu app autenticador:</p>
@@ -538,13 +547,13 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
               </>}
               {!mfaSetup && (mfaEnabled
                 ? <form className={styles.securityActions} onSubmit={desativarMfa}>
-                  <input className={styles.formInput} aria-label="Código para desativar o MFA" placeholder="Código atual ou de recuperação"
+                  <input className={styles.formInput} aria-label="Código para desativar as duas etapas" placeholder="Código atual ou de recuperação"
                     value={mfaCode} onChange={(event) => setMfaCode(event.target.value)} minLength={6} maxLength={32} required />
                   <button className={styles.secondaryButton} type="submit" disabled={mfaBusy}>{mfaBusy ? "Aguarde…" : "Desativar"}</button>
                 </form>
                 : <div className={styles.securityActions}>
                   <button className={styles.secondaryButton} type="button" onClick={iniciarMfa} disabled={mfaBusy}>
-                    {mfaBusy ? "Preparando…" : "Configurar MFA"}
+                    {mfaBusy ? "Preparando…" : "Ativar duas etapas"}
                   </button>
                 </div>)}
               {backupCodes.length > 0 && <>
@@ -554,19 +563,20 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
               {mfaErro && <p className={styles.error} role="alert">{mfaErro}</p>}
               {mfaAviso && <p className={styles.notice} role="status">{mfaAviso}</p>}
             </div>
-          </section>
+          </details>
 
           {/* E-mail de entrada. Fica fora de "Seus dados" porque não é um campo que salva:
               é um pedido que só se completa no endereço novo. */}
-          <section className={styles.panel} aria-labelledby="conta-email">
-          <div className={styles.panelHeader}>
+          <details className={`${styles.panel} ${styles.fold}`}>
+          <summary className={styles.panelHeader}>
             <div className={styles.sectionTitle}>
               <AtSign size={17} aria-hidden="true" />
-              <div><h3 id="conta-email">E-mail de entrada</h3><p>É com ele que você entra na conta e recebe os avisos.</p></div>
+              <div><h3 id="conta-email">E-mail de entrada</h3><p>{identity.email}</p></div>
             </div>
-          </div>
+            <ChevronDown className={styles.foldIcon} size={18} aria-hidden="true" />
+            </summary>
           <div className={styles.detail}>
-            <p className={styles.ticketDate}>Hoje: <strong>{identity.email}</strong></p>
+            <p className={styles.foldText}>É com este e-mail que você entra na conta e recebe os avisos.</p>
             {emailPendente
               ? <div className={styles.pendingEmail}>
                 <p>
@@ -615,17 +625,18 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
             {emailErro && <p className={styles.error} role="alert">{emailErro}</p>}
             {emailAviso && <p className={styles.notice} role="status">{emailAviso}</p>}
           </div>
-        </section>
+        </details>
 
           {/* Aparelhos conectados. A sessão dura 12 horas, então a lista é curta de propósito —
               serve para a pergunta "esqueci a conta aberta em algum lugar?". */}
-          <section className={styles.panel} aria-labelledby="conta-aparelhos">
-          <div className={styles.panelHeader}>
+          <details className={`${styles.panel} ${styles.fold}`} onToggle={(event) => { if (event.currentTarget.open && sessoes === null && !sessoesBusy) void carregarSessoes(); }}>
+          <summary className={styles.panelHeader}>
             <div className={styles.sectionTitle}>
               <MonitorSmartphone size={17} aria-hidden="true" />
               <div><h3 id="conta-aparelhos">Aparelhos conectados</h3><p>Onde sua conta está aberta agora.</p></div>
             </div>
-          </div>
+            <ChevronDown className={styles.foldIcon} size={18} aria-hidden="true" />
+            </summary>
           <div className={styles.detail}>
             {sessoes === null
               ? <div className={styles.securityActions}>
@@ -657,7 +668,7 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
             {sessoesErro && <p className={styles.error} role="alert">{sessoesErro}</p>}
             {sessoesAviso && <p className={styles.notice} role="status">{sessoesAviso}</p>}
           </div>
-        </section>
+        </details>
 
         </div>
       </section>
@@ -665,12 +676,18 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
       <section className={styles.accountGroup} aria-labelledby="grupo-privacidade">
         <div className={styles.groupHead}>
           <h2 id="grupo-privacidade">Privacidade e dados</h2>
-          <p>O que guardamos, como levar embora e como encerrar de vez.</p>
         </div>
 
-        <section className={`${styles.panel} ${styles.securityPanel}`} aria-labelledby="conta-privacidade">
-          <div className={styles.securityTop}><h3 id="conta-privacidade">Privacidade e dados</h3></div>
-          <p>
+        <details className={`${styles.panel} ${styles.fold}`}>
+          <summary className={styles.panelHeader}>
+            <div className={styles.sectionTitle}>
+              <FileDown size={17} aria-hidden="true" />
+              <div><h3 id="conta-privacidade">Baixar meus dados</h3><p>Uma cópia de tudo que guardamos sobre você.</p></div>
+            </div>
+            <ChevronDown className={styles.foldIcon} size={18} aria-hidden="true" />
+          </summary>
+          <div className={styles.detail}>
+          <p className={styles.foldText}>
             Você pode baixar aqui mesmo uma cópia de tudo que a Orange guarda sobre você — conta, pedidos,
             atendimentos, cupons e os e-mails que enviamos. É um direito seu pela LGPD, e não precisa de chamado.
             Para corrigir algo que não dá para editar nesta tela, escreva para <a className={styles.notice} href="mailto:orange@bebaorange.com">orange@bebaorange.com</a>.
@@ -712,16 +729,22 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
             </form>}
           {exportErro && <p className={styles.error} role="alert">{exportErro}</p>}
           {exportAviso && <p className={styles.notice} role="status">{exportAviso}</p>}
-        </section>
+          </div>
+        </details>
 
         {/* Exclusão da conta: fica por último e separado do resto, porque é a única ação
             da tela que não dá para desfazer depois do prazo. Não é um chamado para a
             equipe abrir — é um direito da LGPD, e por isso resolve aqui mesmo. */}
-        {!exclusaoEm && <section className={`${styles.panel} ${styles.deletePanel}`} aria-labelledby="conta-exclusao">
-          <div className={styles.securityTop}>
-            <h3 id="conta-exclusao">Apagar minha conta</h3>
-          </div>
-          <p>
+        {!exclusaoEm && <details className={`${styles.panel} ${styles.fold} ${styles.deletePanel}`}>
+          <summary className={styles.panelHeader}>
+            <div className={styles.sectionTitle}>
+              <Trash2 size={17} aria-hidden="true" />
+              <div><h3 id="conta-exclusao">Apagar minha conta</h3><p>Com 30 dias para mudar de ideia.</p></div>
+            </div>
+            <ChevronDown className={styles.foldIcon} size={18} aria-hidden="true" />
+          </summary>
+          <div className={styles.detail}>
+          <p className={styles.foldText}>
             Apaga seus dados de cliente e todo o seu histórico de atendimento. Fica um prazo de
             <strong> 30 dias</strong> antes de valer: durante esse tempo a conta funciona normalmente e você
             pode cancelar aqui. Passado o prazo, não há como recuperar.
@@ -761,7 +784,8 @@ export function CustomerAccount({ identity, onIdentity }: { identity: Identidade
               </div>
               {exclusaoErro && <p className={styles.error} role="alert">{exclusaoErro}</p>}
             </form>}
-        </section>}
+          </div>
+        </details>}
       </section>
     </div>
   );

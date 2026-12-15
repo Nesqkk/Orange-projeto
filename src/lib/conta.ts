@@ -102,6 +102,19 @@ export function tomDoPagamento(status: string) {
   return "IN_PROGRESS"; // REFUNDED
 }
 
+/** Uma frase dizendo em que pé o pedido está e o que a pessoa faz agora. Sem prometer prazo. */
+export function proximoPasso(pedido: Pedido) {
+  if (pedido.deliveryStatus === "CANCELLED") return "Este pedido foi cancelado.";
+  if (pedido.paymentStatus === "REFUNDED") return "O valor deste pedido foi devolvido.";
+  if (pedido.paymentStatus === "FAILED") return "O pagamento não foi aprovado. Se precisar de ajuda, abra um chamado.";
+  if (pedido.paymentStatus === "PENDING") return pedido.checkoutUrl ? "Falta o pagamento. Pague para garantir o seu pedido." : "";
+  if (pedido.deliveryStatus === "DELIVERED") return "Pedido entregue. Aproveite!";
+  if (pedido.deliveryStatus === "READY") return "Pronto! Já dá para buscar no ponto de retirada abaixo.";
+  if (pedido.deliveryStatus === "SHIPPED") return "Seu pedido está a caminho.";
+  if (pedido.deliveryStatus === "PREPARING") return "Estamos separando seu pedido.";
+  return "Pagamento confirmado. O próximo passo é a separação do seu pedido.";
+}
+
 export function tomDaEntrega(status: string) {
   if (status === "DELIVERED" || status === "READY") return "RESOLVED";
   if (status === "PENDING") return "OPEN";
