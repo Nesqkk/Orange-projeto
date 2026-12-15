@@ -1,10 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, CircleHelp, Mail, RefreshCw, Search, Send, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, CircleHelp, Mail, PlugZap, RefreshCw, Search, Send, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 
-// Histórico de e-mails (GET /api/admin/emails) e reenvio da confirmação (POST /api/admin/emails/resend-verification).
+// Histórico de e-mails (GET /api/admin/emails), reenvio da confirmação
+// (POST /api/admin/emails/resend-verification) e o teste do servidor de e-mail
+// (GET /api/admin/smtp-check).
+//
+// O teste existia só na API: dava para saber se o SMTP estava *preenchido* (smtpReady),
+// nunca se ele de fato aceita o login. Quando a caixa de e-mail não existe, ou a senha
+// mudou no hPanel, "smtpReady" continua verdadeiro e nenhum e-mail sai — e o único
+// sintoma é cliente reclamando que não recebeu.
 
 type EmailStatus = "SENT" | "FAILED";
 
@@ -25,6 +32,25 @@ interface Listing {
 }
 
 interface ResendResult { ok: boolean; message: string; errorStage?: string; errorMessage?: string }
+
+/** Uma tentativa de conexão, por porta. A API testa a porta configurada e a alternativa. */
+interface SmtpTry { port: number; ok: boolean; stage: string; reply: string | null; seconds: number }
+
+interface SmtpCheck {
+  host: string; user: string; from: string; fromMatchesUser: boolean; passwordLength: number;
+  configuredPort: SmtpTry; alternativePort: SmtpTry;
+}
+
+const etapaLabel: Record<string, string> = {
+  CONNECT: "conectar no servidor",
+  EHLO: "apresentar o cliente (EHLO)",
+  STARTTLS: "abrir o canal seguro (STARTTLS)",
+  AUTH: "fazer login (usuário e senha)",
+  "MAIL FROM": "declarar o remetente",
+  "RCPT TO": "declarar o destinatário",
+  RSET: "encerrar o teste",
+  OK: "tudo certo",
+};
 
 const kindLabel: Record<string, string> = {
   verification: "Confirmação de cadastro",
@@ -67,6 +93,8 @@ export function AdminEmailLog() {
   const [resendEmail, setResendEmail] = useState("");
   const [force, setForce] = useState(false);
   const [resending, setResending] = useState<string | null>(null);
+  const [smtp, setSmtp] = useState<SmtpCheck | null>(null);
+  const [testando, setTestando] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -121,6 +149,29 @@ export function AdminEmailLog() {
     }
   }
 
+  // Não envia mensagem nenhuma: conecta, faz login, declara remetente e destinatário e dá RSET.
+  // O destinatário é o e-mail do próprio admin, fixado pela API — não dá para sondar endereço alheio.
+  async function testarSmtp() {
+    setTestando(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiFetch("/api/admin/smtp-check", { cache: "no-store" });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      const dados = await response.json() as SmtpCheck;
+      setSmtp(dados);
+      setNotice(dados.configuredPort.ok
+        ? `O servidor aceitou o login e o remetente na porta ${dados.configuredPort.port}. O envio está de pé.`
+        : dados.alternativePort.ok
+          ? `A porta configurada (${dados.configuredPort.port}) falhou, mas a ${dados.alternativePort.port} funcionou: vale trocar SMTP_PORT no orange-config.php.`
+          : "Nenhuma das duas portas funcionou. Veja a etapa em que parou, logo abaixo.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Não foi possível testar o servidor de e-mail.");
+    } finally {
+      setTestando(false);
+    }
+  }
+
   const summary = listing?.summary;
   const totalPages = listing ? Math.max(1, Math.ceil(listing.total / listing.perPage)) : 1;
   const filtered = Boolean(appliedSearch || status || kind || from || to);
@@ -138,6 +189,43 @@ export function AdminEmailLog() {
       <article className="metric-card"><div className="metric-top"><span className="metric-label">Falhas em 24h</span></div><strong className="metric-value">{summary ? summary.failed24h : "—"}</strong></article>
       <article className="metric-card"><div className="metric-top"><span className="metric-label">Taxa de falha em 7 dias</span></div><strong className="metric-value">{summary ? `${summary.failureRate7d.toLocaleString("pt-BR")}%` : "—"}</strong><p className="metric-note">{summary ? `${summary.sent7d} enviados · ${summary.failed7d} com erro` : "Carregando…"}</p></article>
       <article className="metric-card"><div className="metric-top"><span className="metric-label">Última falha</span></div><strong className="metric-value" style={{ fontSize: 22 }}>{summary?.lastFailure ? dateLabel(summary.lastFailure.createdAt) : summary ? "Nenhuma" : "—"}</strong>{summary?.lastFailure && <p className="metric-note">{summary.lastFailure.toEmail}</p>}</article>
+    </section>
+
+    <section className="content-panel">
+      <div className="panel-heading">
+        <div><p className="panel-kicker">Antes de culpar o cliente</p><h2>Testar o servidor de e-mail</h2></div>
+        <button className="secondary-button compact-button" type="button" onClick={() => void testarSmtp()} disabled={testando}>
+          <PlugZap size={15} /> {testando ? "Testando…" : "Testar agora"}
+        </button>
+      </div>
+      <p className="form-footnote">
+        Conecta no servidor, faz login e declara remetente e destinatário — sem enviar mensagem nenhuma.
+        O destinatário é o seu próprio e-mail de admin, fixado pela API. Serve para a pergunta que o
+        aviso de SMTP não responde: a senha ainda vale e a caixa existe mesmo?
+      </p>
+      {smtp && <div className="smtp-check">
+        <ul className="smtp-facts">
+          <li><span>Servidor</span><strong>{smtp.host || "não configurado"}</strong></li>
+          <li><span>Usuário</span><strong>{smtp.user || "não configurado"}</strong></li>
+          <li>
+            <span>Remetente</span>
+            <strong>
+              {smtp.from || "não configurado"}
+              {smtp.from && smtp.user && !smtp.fromMatchesUser ? " · diferente do usuário" : ""}
+            </strong>
+          </li>
+          <li><span>Senha</span><strong>{smtp.passwordLength > 0 ? "preenchida" : "vazia"}</strong></li>
+        </ul>
+        {[smtp.configuredPort, smtp.alternativePort].map((tentativa, indice) => (
+          <p key={tentativa.port} className="smtp-try" data-ok={tentativa.ok ? "sim" : "nao"}>
+            <strong>Porta {tentativa.port}{indice === 0 ? " (configurada)" : " (alternativa)"}</strong>
+            {tentativa.ok
+              ? ` · aceitou tudo em ${tentativa.seconds.toLocaleString("pt-BR")}s`
+              : ` · parou em ${etapaLabel[tentativa.stage] ?? tentativa.stage}`}
+            {!tentativa.ok && tentativa.reply ? <small>Resposta do servidor: {tentativa.reply}</small> : null}
+          </p>
+        ))}
+      </div>}
     </section>
 
     <section className="content-panel">

@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CADASTRO_EVENT, GA_ID, META_PIXEL_ID, analyticsEnabled, initAnalytics, trackCadastro, trackPageView } from "@/lib/analytics";
+import { CADASTRO_EVENT, GA_ID, META_PIXEL_ID, analyticsEnabled, initAnalytics, isSensitivePath, trackCadastro, trackPageView } from "@/lib/analytics";
 import { captureLeadSource } from "@/lib/lead-source";
 import { CONSENT_EVENT, consentGranted } from "@/lib/consent";
 
@@ -16,6 +16,9 @@ import { CONSENT_EVENT, consentGranted } from "@/lib/consent";
 export function Analytics() {
   const pathname = usePathname();
   const [allowed, setAllowed] = useState(false);
+  // Páginas que recebem um token de uso único na URL (redefinir senha, confirmar e trocar e-mail) ficam sem Pixel
+  // e sem GA: o endereço inteiro iria para o Google e para a Meta, e o token vale como senha até ser usado.
+  const sensitive = isSensitivePath(pathname ?? "");
 
   // A escolha vive no localStorage: só pode ser lida depois da hidratação.
   useEffect(() => {
@@ -37,21 +40,21 @@ export function Analytics() {
   }, []);
 
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed || sensitive) return;
     initAnalytics();
     // Telas que não importam a lib avisam o cadastro com uma linha:
     // window.dispatchEvent(new CustomEvent("orange:cadastro", { detail: { method: "email" } }))
     const onCadastro = (event: Event) => trackCadastro((event as CustomEvent<{ method?: string } | null>).detail ?? {});
     window.addEventListener(CADASTRO_EVENT, onCadastro);
     return () => window.removeEventListener(CADASTRO_EVENT, onCadastro);
-  }, [allowed]);
+  }, [allowed, sensitive]);
 
   useEffect(() => {
     if (!allowed) return;
     trackPageView();
   }, [allowed, pathname]);
 
-  if (!analyticsEnabled || !allowed) return null;
+  if (!analyticsEnabled || !allowed || sensitive) return null;
 
   return (
     <>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleHelp, MailCheck, MailX, RefreshCw, UserPlus, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { analyticsEnabled } from "@/lib/analytics";
 
 // Métricas de cadastro e origem dos leads (GET /api/admin/metrics?days=N, permissão metrics.view).
 
@@ -96,6 +97,16 @@ export function AdminMetrics() {
     {error && <div className="notice-bar operation-error" role="alert">
       <CircleHelp size={16} /><span>{error}</span>
       <button type="button" className="icon-button" aria-label="Fechar aviso" onClick={() => setError("")}><X size={16} /></button>
+    </div>}
+    {/* Os números desta tela vêm do nosso banco e não dependem de GA4 nem de Pixel. Mas
+        funil (de onde a pessoa veio, onde desistiu) depende, e sem ID no build nada é
+        coletado — em silêncio. Este aviso existe para o silêncio não passar por "zero". */}
+    {!analyticsEnabled && <div className="notice-bar" role="status">
+      <CircleHelp size={16} /><span>
+        A medição externa está <strong>desligada</strong>: o build saiu sem NEXT_PUBLIC_GA_ID e sem
+        NEXT_PUBLIC_META_PIXEL_ID, então nenhum script de análise é carregado e nada de funil é coletado.
+        Os números desta tela são do nosso banco e seguem valendo. Para ligar, veja a seção de medição no README.
+      </span>
     </div>}
     {data?.migrationPending && <div className="notice-bar" role="status">
       <CircleHelp size={16} /><span>A origem dos cadastros (UTM e site) ainda não é gravada: rode a migration <strong>2026-11-28-04-utm.sql</strong> no phpMyAdmin, depois de um backup. Os outros números já valem.</span>

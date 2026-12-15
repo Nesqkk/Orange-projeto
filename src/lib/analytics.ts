@@ -81,10 +81,38 @@ export function initAnalytics() {
   }
 }
 
-/** PageView no Meta e page_view no GA4. Ignora repetição da mesma URL. */
+// Páginas que recebem um token de uso único na URL (e-mail de redefinição de senha, de confirmação e de troca
+// de e-mail). O endereço inteiro iria para o Google e para a Meta, e o token vale como senha até ser usado:
+// elas ficam fora da medição (o <Analytics /> também nem carrega os scripts nelas).
+const SENSITIVE_PATHS = ["/redefinir-senha", "/confirmar-email", "/trocar-email"];
+// Parâmetros que nunca saem do navegador para a medição, em qualquer página.
+const SENSITIVE_PARAMS = ["token", "code", "state", "email", "password", "senha"];
+
+/** true se a rota recebe token na URL. Aceita a barra final (o site usa trailingSlash). */
+export function isSensitivePath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  return SENSITIVE_PATHS.some((sensitive) => path === sensitive || path.startsWith(sensitive + "/"));
+}
+
+/** Endereço da página sem segredo: tira token/código da query e o fragmento (#). UTMs e o resto ficam. */
+function safeLocation(href: string): string {
+  try {
+    const url = new URL(href, window.location.href);
+    for (const key of Array.from(url.searchParams.keys())) {
+      if (SENSITIVE_PARAMS.includes(key.toLowerCase())) url.searchParams.delete(key);
+    }
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return window.location.origin + window.location.pathname;
+  }
+}
+
+/** PageView no Meta e page_view no GA4. Ignora repetição da mesma URL e as páginas com token na URL. */
 export function trackPageView(url?: string) {
   if (!analyticsEnabled || typeof window === "undefined") return;
-  const location = url ?? window.location.href;
+  if (isSensitivePath(window.location.pathname)) return;
+  const location = safeLocation(url ?? window.location.href);
   if (location === lastPageView) return;
   lastPageView = location;
   ensureFbq()?.("track", "PageView");

@@ -139,7 +139,11 @@ Também dá para usar `.env.production.local` (modelo em [`.env.example`](.env.e
 |---|---|---|---|
 | `page_view` | toda troca de página | `PageView` | `page_view` |
 | `cadastro` | cadastro por e-mail concluído | `CompleteRegistration` | `sign_up` |
-| `compra` | chamar `trackCompra({ value, transactionId })` na página de obrigado | `Purchase` | `purchase` |
+| `compra` | pedido aparece **pago** em `/kit-founders/pedido/` (volta do Mercado Pago) | `Purchase` | `purchase` |
+
+A compra é medida em [`src/components/kit-founders-orders.tsx`](src/components/kit-founders-orders.tsx), e não no retorno do checkout: o retorno não prova pagamento nenhum — quem marca `PAID` é o webhook. O `trackCompra` guarda o código do pedido no `localStorage`, então a tela recarregando a cada 8 s não conta a mesma compra duas vezes.
+
+Sem ID, nada é coletado **em silêncio**: por isso a tela de Métricas do painel avisa quando o build saiu sem os IDs.
 
 > No GA4, em *Fluxos de dados › Medição otimizada*, desligue **"Mudanças de página com base no histórico do navegador"**. Se ficar ligada, as visualizações contam em dobro.
 
@@ -200,7 +204,7 @@ Base: `https://api-app.bebaorange.com`
 | `GET` `POST` `PATCH` `DELETE` | `/api/admin/plans` | Planos 🔒 |
 | `GET` `PATCH` | `/api/admin/operations/tickets` | Atendimento 🔒 |
 | `GET` `POST` | `/api/admin/broadcasts` · `/preview` · `/test` · `/:id/send` | Comunicados 🔒 |
-| `GET` | `/api/admin/smtp-check` | Diagnóstico de e-mail 🔒 |
+| `GET` | `/api/admin/smtp-check` | Diagnóstico de e-mail 🔒 (botão em *E-mails › Testar o servidor de e-mail*) |
 | `GET` | `/api/products/kit-founders` · `/image` | Produto da pré-venda (preço, parcelas, foto, vendidos) |
 | `POST` | `/api/checkout` | Compra do Kit Founders: cria o pedido e devolve o link do Mercado Pago (exige conta de cliente) |
 | `GET` | `/api/orders/mine` | Pedidos do cliente logado |

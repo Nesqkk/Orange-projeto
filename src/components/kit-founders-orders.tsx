@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
+import { trackCompra } from "@/lib/analytics";
 import { lembrarDepoisDoLogin } from "@/lib/depois-do-login";
 
 // "Meus pedidos": para onde o Mercado Pago devolve o cliente (?codigo=KF-...). Enquanto o pedido de volta está
@@ -52,6 +53,21 @@ export function KitFoundersOrders() {
 
   const current = orders?.find((order) => order.code === highlight) ?? null;
   const waiting = current?.paymentStatus === "PENDING";
+
+  // Compra medida aqui, e só aqui: é nesta página que o Mercado Pago devolve a pessoa, e
+  // é a consulta acima que confirma o pagamento (o retorno do checkout sozinho não prova
+  // nada — o webhook é que marca PAID). Dispara quando o pedido destacado aparece pago.
+  // Contagem dupla não é problema: trackCompra guarda o código do pedido no localStorage
+  // e ignora a segunda chamada, o que importa porque esta tela recarrega a cada 8 s.
+  // Sem ID de medição no build, trackCompra não faz nada — nenhum script externo entra.
+  useEffect(() => {
+    if (!current || current.paymentStatus !== "PAID") return;
+    trackCompra({
+      value: current.totalCents / 100,
+      transactionId: current.code,
+      items: current.items.map((item) => ({ item_id: item.name, item_name: item.name, quantity: item.quantity })),
+    });
+  }, [current]);
 
   useEffect(() => {
     if (!waiting || Date.now() - startedAt > LIMITE_MS) return;

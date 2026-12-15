@@ -731,3 +731,30 @@
   .app-shell .novidades-list li { flex-direction: column; align-items: stretch; }
   .app-shell .novidades-list .history-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 }
+
+/* =========================================================
+   TESTE DO SERVIDOR DE E-MAIL (admin-email-log.tsx)
+   O aviso de "SMTP não configurado" só olha se os campos estão preenchidos. Este bloco
+   mostra o resultado de uma conexão de verdade: em que etapa parou e o que o servidor
+   respondeu. A resposta crua fica em <small> porque é texto de servidor, não de produto.
+   ========================================================= */
+.smtp-check { display: grid; gap: 12px; margin-top: 16px; }
+.smtp-facts { display: grid; gap: 1px; margin: 0; padding: 0; border-radius: 12px; background: #ffffff12; list-style: none; overflow: hidden; }
+.smtp-facts li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 10px 14px; background: #121210; }
+.smtp-facts span { color: #8f8880; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.smtp-facts strong { color: #efeae3; font-size: 13px; overflow-wrap: anywhere; text-align: right; }
+.smtp-try {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid #ffffff1e;
+  border-radius: 12px;
+  color: #c9c2b9;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.smtp-try[data-ok="sim"] { border-color: #4fa97866; color: #a6ddbd; }
+.smtp-try[data-ok="nao"] { border-color: #e0604a4d; color: #e9b3a6; }
+.smtp-try strong { color: inherit; font-size: 12px; }
+.smtp-try small { color: #9c958d; font: 11px/1.5 monospace; overflow-wrap: anywhere; }
