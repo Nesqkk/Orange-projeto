@@ -24,6 +24,10 @@ AddType application/octet-stream .gz
   #   'unsafe-inline' em script-src: o Next injeta scripts inline de hidratação e a
   #   home publica JSON-LD inline. Trocar por nonce exigiria renderização no servidor,
   #   que este site (export estático) não tem.
+  #   'wasm-unsafe-eval' em script-src e blob: em connect-src → garrafas 3D da home: o modelo vem
+  #   comprimido (decodificador em WebAssembly) e o three.js lê as texturas por blob:. Sem os dois,
+  #   as garrafas somem só em produção, porque o `npm run dev` não passa por este arquivo.
+  #   Não libera eval() de JavaScript.
   #   As fontes são servidas pelo próprio domínio (next/font), então não há origem externa.
   #
   # PARA TESTAR SEM RISCO: troque o nome do cabeçalho por
@@ -31,7 +35,7 @@ AddType application/octet-stream .gz
   # seria bloqueado, sem bloquear nada. Navegue pela home, /cadastro, /login,
   # /kit-founders e o painel, confira que o console não acusa bloqueio e então
   # volte para o nome abaixo.
-  Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://api-app.bebaorange.com https://www.googletagmanager.com https://www.google-analytics.com https://www.facebook.com; connect-src 'self' https://api-app.bebaorange.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests"
+  Header always set Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://connect.facebook.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://api-app.bebaorange.com https://www.googletagmanager.com https://www.google-analytics.com https://www.facebook.com; connect-src 'self' blob: https://api-app.bebaorange.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com; worker-src 'self' blob:; manifest-src 'self'; upgrade-insecure-requests"
 </IfModule>
 
 <IfModule mod_headers.c>
