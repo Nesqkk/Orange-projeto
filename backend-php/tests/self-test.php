@@ -11,6 +11,7 @@ require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/support.php';
 require_once __DIR__ . '/../src/support-bot.php';
 require_once __DIR__ . '/../src/pickup.php';
+require_once __DIR__ . '/../src/coupons.php';
 
 function check(bool $condition, string $message): void
 {
@@ -161,5 +162,19 @@ check(orange_support_should_notify(true, null, '2026-11-29 11:40:00', null, $now
 $replyHtml = orange_support_reply_email_html('https://app.bebaorange.com', '<Ana>', 'AT-261129-7K3Q', 'Pedido', 'Seu kit <b>chegou</b>', 'https://app.bebaorange.com/central-de-operacoes/?chamado=abc&x=1');
 check(str_contains($replyHtml, 'AT-261129-7K3Q') && str_contains($replyHtml, '&lt;b&gt;chegou') && str_contains($replyHtml, '&lt;Ana&gt;'), 'Support reply e-mail must escape the content and show the protocol.');
 check(str_contains($replyHtml, 'chamado=abc&amp;x=1'), 'Support reply e-mail link was not escaped.');
+
+// Cupom de uso limitado: pedido aguardando pagamento segura o uso (o uso pago só entra quando o pagamento confirma).
+$limited = ['active' => 1, 'validFrom' => null, 'validUntil' => null, 'maxUses' => 1, 'userId' => null];
+check(orange_coupon_checkout_problem($limited, 0, 0, 0, 'u1', 30) === null, 'Free single-use coupon was refused.');
+check(orange_coupon_checkout_problem($limited, 1, 0, 0, 'u1', 30) === 'Este cupom já atingiu o limite de usos.', 'Used-up coupon was accepted.');
+$ownHold = orange_coupon_checkout_problem($limited, 0, 1, 1, 'u1', 30);
+check($ownHold !== null && str_contains($ownHold, 'pedido em aberto') && str_contains($ownHold, '30 minutos'), 'Own open order did not hold the single-use coupon.');
+$otherHold = orange_coupon_checkout_problem($limited, 0, 1, 0, 'u1', 30);
+check($otherHold !== null && str_contains($otherHold, 'reservados'), 'Open order of another customer did not hold the single-use coupon.');
+check(orange_coupon_checkout_problem(['maxUses' => 3] + $limited, 0, 2, 1, 'u1', 30) === null, 'Coupon with a free use left was refused.');
+check(orange_coupon_checkout_problem(['maxUses' => 3] + $limited, 0, 3, 0, 'u1', 30) !== null, 'Open orders did not use up the last coupon use.');
+check(orange_coupon_checkout_problem(['maxUses' => null] + $limited, 5, 9, 9, 'u1', 30) === null, 'Coupon without a limit was held by open orders.');
+check(orange_coupon_checkout_problem(['active' => 0] + $limited, 0, 1, 1, 'u1', 30) === 'Este cupom foi desativado.', 'Inactive coupon reason was hidden by the open-order message.');
+check(orange_coupon_checkout_problem(['userId' => 'u2'] + $limited, 0, 1, 1, 'u1', 30) === 'Este cupom pertence a outra conta.', 'Other-account coupon reason was hidden by the open-order message.');
 
 fwrite(STDOUT, "PHP auth self-test passed.\n");

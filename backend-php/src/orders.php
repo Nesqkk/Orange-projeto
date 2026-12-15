@@ -199,10 +199,24 @@ function orange_order_redeem_coupon(PDO $db, array $order): void
     if (empty($order['couponId']) || !function_exists('orange_coupon_redeem')) {
         return;
     }
-    orange_coupon_redeem(
+    $counted = orange_coupon_redeem(
         $db, (string) $order['couponId'], $order['userId'] ?: null, $order['customerEmail'] ?: null,
         (string) $order['id'], (int) $order['discountCents'],
     );
+    if (!$counted || !function_exists('orange_coupon_overuse')) {
+        return;
+    }
+    // O cliente já pagou com o desconto, então o pedido segue pago e o uso fica registrado. Se este uso passou do
+    // limite do cupom (pedido que ficou em aberto além da reserva e só foi pago depois), a observação avisa a equipe.
+    $over = orange_coupon_overuse($db, (string) $order['couponId']);
+    if ($over === null) {
+        return;
+    }
+    $note = 'ATENÇÃO: o cupom ' . $over['code'] . ' passou do limite de usos (' . $over['used'] . ' de ' . $over['max']
+        . '). Confira este pedido antes de entregar.';
+    $db->prepare(
+        'UPDATE orders SET notes = CASE WHEN notes IS NULL OR notes = \'\' THEN ? ELSE CONCAT(notes, ?) END WHERE id = ?',
+    )->execute([$note, "\n" . $note, (string) $order['id']]);
 }
 
 /**

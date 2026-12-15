@@ -60,6 +60,23 @@ function orange_product_counts(PDO $db, string $sku): array
     return [(int) $row['paid'], (int) $row['reserved']];
 }
 
+/**
+ * Pedidos aguardando pagamento que seguram um uso do cupom: criados há menos de ORANGE_PRODUCT_RESERVE_MINUTES e ainda
+ * sem uso registrado (o uso só entra quando o pagamento confirma). Devolve [todos, os deste cliente].
+ * Sem isso, um cupom de uso limitado valeria em quantos pedidos abertos a pessoa criasse antes de pagar o primeiro.
+ */
+function orange_coupon_open_holds(PDO $db, string $couponId, string $customerId): array
+{
+    $statement = $db->prepare(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN userId = ? THEN 1 ELSE 0 END), 0) AS mine
+         FROM orders WHERE couponId = ? AND paymentStatus = 'PENDING' AND createdAt > ?",
+    );
+    $since = gmdate('Y-m-d H:i:s', time() - ORANGE_PRODUCT_RESERVE_MINUTES * 60);
+    $statement->execute([$customerId, $couponId, $since]);
+    $row = $statement->fetch() ?: ['total' => 0, 'mine' => 0];
+    return [(int) $row['total'], (int) $row['mine']];
+}
+
 function orange_product_image_url(array $row): ?string
 {
     if (empty($row['imageType'])) {
@@ -268,6 +285,17 @@ function orange_checkout_create(): never
         if ((int) $product['active'] !== 1) {
             orange_fail(409, 'Este produto não está à venda agora.');
         }
+        // Trava o cupom junto com o produto, antes da primeira leitura de contagem: leitura travada sempre vê o dado
+        // mais recente, então duas compras ao mesmo tempo também não passam do limite de usos de um cupom.
+        $coupon = null;
+        if ($couponCode !== '') {
+            $find = $db->prepare('SELECT * FROM coupons WHERE code = ? LIMIT 1 FOR UPDATE');
+            $find->execute([$couponCode]);
+            $coupon = $find->fetch() ?: null;
+            if ($coupon === null) {
+                orange_fail(422, 'Cupom não encontrado. Confira se digitou certo.');
+            }
+        }
         [$paid, $reserved] = orange_product_counts($db, $sku);
         if ($product['stockLimit'] !== null && $paid + $reserved >= (int) $product['stockLimit']) {
             orange_fail(409, 'Esgotado. Todas as unidades já foram vendidas ou estão reservadas.');
@@ -282,15 +310,13 @@ function orange_checkout_create(): never
 
         $price = (int) $product['priceCents'];
         $discount = 0;
-        $coupon = null;
-        if ($couponCode !== '') {
-            $find = $db->prepare('SELECT * FROM coupons WHERE code = ? LIMIT 1');
-            $find->execute([$couponCode]);
-            $coupon = $find->fetch() ?: null;
-            if ($coupon === null) {
-                orange_fail(422, 'Cupom não encontrado. Confira se digitou certo.');
-            }
-            $problem = orange_coupon_problem($coupon, orange_coupon_used($db, (string) $coupon['id']), (string) $customer['id']);
+        if ($coupon !== null) {
+            // O uso só é contado quando o pagamento confirma; até lá, cada pedido em aberto segura um uso do cupom.
+            [$held, $heldMine] = orange_coupon_open_holds($db, (string) $coupon['id'], (string) $customer['id']);
+            $problem = orange_coupon_checkout_problem(
+                $coupon, orange_coupon_used($db, (string) $coupon['id']), $held, $heldMine, (string) $customer['id'],
+                ORANGE_PRODUCT_RESERVE_MINUTES,
+            );
             if ($problem !== null) {
                 orange_fail(422, $problem);
             }

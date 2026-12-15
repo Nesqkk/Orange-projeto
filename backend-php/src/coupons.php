@@ -14,6 +14,9 @@ declare(strict_types=1);
 // Público (sem login):
 //   POST   /api/coupons/validate                    {code}: diz se o código vale agora (limite de tentativas por IP)
 // Pedidos (src/orders.php) chamam orange_coupon_redeem(...) quando o pagamento é confirmado.
+// Cupom com limite de usos: até o pagamento confirmar, cada pedido aguardando pagamento segura um uso por
+// ORANGE_PRODUCT_RESERVE_MINUTES (src/products.php, orange_coupon_open_holds + orange_coupon_checkout_problem).
+// Pedido pago depois dessa janela que passe do limite continua pago e ganha um aviso nas observações do pedido.
 
 const ORANGE_COUPON_TZ = 'America/Sao_Paulo';
 const ORANGE_COUPON_WELCOME_BATCH = 'boas-vindas-10';
@@ -156,6 +159,43 @@ function orange_coupon_used(PDO $db, string $couponId): int
     $statement = $db->prepare('SELECT COUNT(*) FROM coupon_redemptions WHERE couponId = ?');
     $statement->execute([$couponId]);
     return (int) $statement->fetchColumn();
+}
+
+/**
+ * Motivo para o código NÃO valer na hora de comprar, ou null se vale.
+ * $used = usos já pagos. $held = pedidos aguardando pagamento que seguram um uso (ainda sem uso registrado) e
+ * $heldMine = quantos desses são do próprio cliente. Cupom sem limite de usos ignora os pedidos em aberto.
+ */
+function orange_coupon_checkout_problem(array $row, int $used, int $held, int $heldMine, ?string $viewerId, int $holdMinutes): ?string
+{
+    $base = orange_coupon_problem($row, $used, $viewerId);
+    if ($base !== null) {
+        return $base; // não vale nem sem contar os pedidos em aberto
+    }
+    $held = $row['maxUses'] === null ? 0 : max(0, $held);
+    if ($held === 0 || orange_coupon_problem($row, $used + $held, $viewerId) === null) {
+        return null;
+    }
+    // O limite só estoura por causa de pedidos aguardando pagamento: se eles não forem pagos, o uso volta.
+    return $heldMine > 0
+        ? 'Você já tem um pedido em aberto com este cupom. Conclua o pagamento dele em Meus pedidos ou tente de novo em ' . $holdMinutes . ' minutos.'
+        : 'Os usos que restam deste cupom estão reservados por pedidos aguardando pagamento. Tente de novo em ' . $holdMinutes . ' minutos.';
+}
+
+/**
+ * Depois de registrar um uso: [código, usos, limite] se o cupom passou do limite de usos, senão null.
+ * Pagamento já feito não se recusa; quem chama deixa o aviso para a equipe.
+ */
+function orange_coupon_overuse(PDO $db, string $couponId): ?array
+{
+    $statement = $db->prepare('SELECT code, maxUses FROM coupons WHERE id = ? LIMIT 1');
+    $statement->execute([$couponId]);
+    $row = $statement->fetch();
+    if (!$row || $row['maxUses'] === null) {
+        return null;
+    }
+    $used = orange_coupon_used($db, $couponId);
+    return $used > (int) $row['maxUses'] ? ['code' => (string) $row['code'], 'used' => $used, 'max' => (int) $row['maxUses']] : null;
 }
 
 function orange_coupon_payload(array $row): array
